@@ -147,6 +147,14 @@ def raw_path(out, game, version, character, move):
     return os.path.join(out, f"{game}-{version}-{file_name_part(character['name'])}-{move}.json")
 
 
+def sample_waits(idle_total, args):
+    """Idle frames to wait before each sample: spread evenly over the first idle_window frames of the idle animation,
+    or over the whole animation when it is shorter. Long idles have parts (like dances) that only play when the
+    player stands still for seconds, so they are left out."""
+    span = min(idle_total, args.idle_window)
+    return [round(i * span / args.samples) for i in range(args.samples)]
+
+
 def is_recorded(path, args):
     """A file counts as recorded when it has the current format and was recorded with the same settings."""
     try:
@@ -154,10 +162,13 @@ def is_recorded(path, args):
             raw = json.load(file)
     except (OSError, ValueError):
         return False
+    waits = [sample.get("wait") for sample in raw.get("samples", [])]
     return (
         raw.get("format_version") == FORMAT_VERSION
         and raw.get("cancel_window") == args.cancel_window
-        and len(raw.get("samples", [])) == args.samples
+        and len(waits) == args.samples
+        # Recordings made before the idle window existed are still valid when their idle animation was short enough.
+        and waits == sample_waits(raw.get("idle", {}).get("total_frames", 0), args)
     )
 
 
@@ -259,6 +270,10 @@ def main():
     parser.add_argument("--characters", help="comma separated names or IDs (default: every regular character)")
     parser.add_argument("--moves", default=",".join(MOVES), help="comma separated moves (default: %(default)s)")
     parser.add_argument("--samples", type=int, default=5, help="samples spread over the idle animation (default: 5)")
+    parser.add_argument(
+        "--idle-window", type=int, default=120,
+        help="spread the samples over at most this many first frames of the idle animation (default: %(default)s)",
+    )
     parser.add_argument("--cancels", default=",".join(CANCELS), help="b, db, both or none (default: %(default)s)")
     parser.add_argument("--cancel-frames", default="1-", help="move frames to cancel on: 1-, 1-10 or 1,5,9")
     parser.add_argument("--cancel-window", type=int, default=10, help="frames recorded after each cancel (default: %(default)s)")
@@ -281,6 +296,8 @@ def main():
             raise SystemExit(f"Unknown cancel '{cancel}'. Known: {', '.join(CANCELS)}, none")
     if args.samples < 1:
         raise SystemExit("--samples must be at least 1.")
+    if args.idle_window < 1:
+        raise SystemExit("--idle-window must be at least 1.")
     if args.cancel_window < 1:
         raise SystemExit("--cancel-window must be at least 1.")
 
@@ -338,7 +355,7 @@ def main():
             print(f"{label}: already recorded, skipping.")
             continue
         idle_id, idle_frame, idle_total = idle_phase(irony)
-        waits = [round(i * idle_total / args.samples) for i in range(args.samples)]
+        waits = sample_waits(idle_total, args)
         print(f"{label}: idle animation {idle_id} at frame {idle_frame} of {idle_total}, waits {waits}.", flush=True)
         for move in todo:
             move_started = time.monotonic()
@@ -363,6 +380,7 @@ def main():
                     "move": move,
                     "inputs": plan[move],
                     "cancel_window": args.cancel_window,
+                    "idle_window": args.idle_window,
                     "idle": {"animation_id": idle_id, "animation_frame": idle_frame, "total_frames": idle_total},
                     "samples": samples,
                     "cancels": recorded_cancels,
