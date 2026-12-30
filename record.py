@@ -23,7 +23,7 @@ MOVES = ("ssl", "ssr", "swl", "swr")
 CANCELS = ("b", "db")
 CLEAR_TAI_EVERY = 500
 SNAPSHOT_ROUND_FRAME = 60
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 
 FRAME_SELECTION = [
     "/game",
@@ -192,7 +192,7 @@ class Recorder:
     def frame(self, index):
         return self.irony.call("get_frame", {"frame_index": index, "selection": FRAME_SELECTION})
 
-    def record_move(self, inputs, waits, cancels, cancel_frames):
+    def record_move(self, inputs, waits, cancels, cancel_frames, cancel_window):
         samples = []
         for wait in waits:
             self.play([""] * wait + inputs)
@@ -203,8 +203,9 @@ class Recorder:
             for k in cancel_frames:
                 poses = []
                 for wait in waits:
-                    self.play([""] * wait + inputs[:k] + [cancel, cancel])
-                    poses.append(self.frame(wait + k + 1))
+                    # The cancel input is pressed on move frame k and held, the game shows it from frame k + 1.
+                    self.play([""] * wait + inputs[:k] + [cancel] * (cancel_window + 1))
+                    poses.append(self.frames(wait + k + 1, cancel_window))
                 entries.append({"frame": k, "samples": poses})
             recorded_cancels[cancel] = entries
         return samples, recorded_cancels
@@ -246,6 +247,7 @@ def main():
     parser.add_argument("--samples", type=int, default=5, help="samples spread over the idle animation (default: 5)")
     parser.add_argument("--cancels", default=",".join(CANCELS), help="b, db, both or none (default: %(default)s)")
     parser.add_argument("--cancel-frames", default="1-", help="move frames to cancel on: 1-, 1-10 or 1,5,9")
+    parser.add_argument("--cancel-window", type=int, default=10, help="frames recorded after each cancel (default: %(default)s)")
     parser.add_argument("--ss-length", type=int, default=43, help="sidestep frames (default: %(default)s)")
     parser.add_argument("--sw-length", type=int, default=70, help="sidewalk frames (default: %(default)s)")
     parser.add_argument("--stage", help="stage name or ID (default: COLISEUM OF FATE in t8, INFINITE AZURE in t7)")
@@ -265,6 +267,8 @@ def main():
             raise SystemExit(f"Unknown cancel '{cancel}'. Known: {', '.join(CANCELS)}, none")
     if args.samples < 1:
         raise SystemExit("--samples must be at least 1.")
+    if args.cancel_window < 1:
+        raise SystemExit("--cancel-window must be at least 1.")
 
     irony = Irony(args.port or DEFAULT_PORTS[args.game])
     character_list = irony.call("list_characters")["characters"]
@@ -325,7 +329,9 @@ def main():
         for move in todo:
             move_started = time.monotonic()
             try:
-                samples, recorded_cancels = recorder.record_move(plan[move], waits, cancels, cancel_frames[move])
+                samples, recorded_cancels = recorder.record_move(
+                    plan[move], waits, cancels, cancel_frames[move], args.cancel_window
+                )
             except ToolError as error:
                 print(f"{label} {move}: {error}", file=sys.stderr)
                 irony.print_logs()
@@ -342,6 +348,7 @@ def main():
                     "stage": {"id": stage["id"], "name": stage["name"].strip()},
                     "move": move,
                     "inputs": plan[move],
+                    "cancel_window": args.cancel_window,
                     "idle": {"animation_id": idle_id, "animation_frame": idle_frame, "total_frames": idle_total},
                     "samples": samples,
                     "cancels": recorded_cancels,

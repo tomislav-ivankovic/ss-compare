@@ -24,9 +24,11 @@ they are spread evenly over one cycle of the character's idle animation (a chara
 starts the move after 0, 14, 28, 42 and 56 idle frames). So the spread between samples shows how much a move depends
 on the idle animation it starts from. Every sample starts from the same save state, so the data is reproducible.
 
-**Cancels.** For every frame k of every move (k ≥ 1) and every sample, the move is played again, but on frame k the
-input is replaced with `b` (or `db`) and held for one more frame. The game needs one frame to turn the input into a
-change of animation, so the pose recorded for the cancel is frame k + 1: the first frame of what the cancel turns into.
+**Cancels.** For every frame k of every move (k ≥ 1) and every sample, the move is played again, but from frame k on
+the input is replaced with `b` (or `db`) and held, like a player who blocks. The game needs one frame to turn the input
+into a change of animation, and then crossfades the body from the old pose into the new one over about 10 frames
+(measured in Tekken 7: a held db reaches its crouch 8–10 frames after the input, whatever the frame and character).
+So the 10 frames after the input, k + 1 to k + 10, are recorded. A held b never stands still: it walks backwards.
 
 **Per frame:** animation ID and frame, input, move phase, posture, can move / can interact, root position, body
 rotation, hurt cylinders and player colliders of the moving character, plus the opponent's root position.
@@ -67,6 +69,7 @@ python3 record.py --game t8 --characters jin,kazuya --moves ssl,ssr --samples 3 
 | `--samples`       | 5                             | samples spread over the idle animation                         |
 | `--cancels`       | `b,db`                        | cancels to record, or `none`                                   |
 | `--cancel-frames` | `1-` (every frame)            | move frames to cancel on: `1-`, `1-10` or `1,5,9`              |
+| `--cancel-window` | 10                            | frames recorded after each cancel input                        |
 | `--ss-length`     | 43                            | sidestep frames                                                |
 | `--sw-length`     | 70                            | sidewalk frames                                                |
 | `--stage`         | Coliseum of Fate / Inf. Azure | stage name or ID                                               |
@@ -77,13 +80,13 @@ python3 record.py --game t8 --characters jin,kazuya --moves ssl,ssr --samples 3 
 
 Recording is resumable: files that already exist are skipped, so a stopped run continues where it stopped.
 A move that fails is skipped with an error (and Irony's latest warnings) and recorded the next time the script runs.
-A full game takes a few hours (about 2240 short tool assisted input runs per character, 70–150 ms each).
+A full game takes a few hours (about 2240 short tool assisted input runs per character, 70–200 ms each).
 
-The recordings (`recordings/<game>-<version>-<character>-<move>.json`) are big and mostly gitignored.
-Only Jin's SSL from both games is kept in Git as an example. A recording contains the game version, the character,
-opponent and stage, the inputs, the idle animation, the samples (`wait` = idle frames before the move, `frames` =
-Irony frames reduced to the recorded fields) and the cancels (`cancels.b[i].frame` = k, `samples` = frame k + 1 of
-each sample).
+The recordings (`recordings/<game>-<version>-<character>-<move>.json`, about 14 MB per move) are big and mostly
+gitignored. Only Jin's SSL from both games is kept in Git as an example. A recording contains the game version, the
+character, opponent and stage, the inputs, the cancel window, the idle animation, the samples (`wait` = idle frames
+before the move, `frames` = Irony frames reduced to the recorded fields) and the cancels (`cancels.b[i].frame` = k,
+`samples` = for each sample, the frames k + 1 to k + window).
 
 ## Building the website data
 
@@ -91,37 +94,45 @@ each sample).
 python3 build.py
 ```
 
-Converts every recording into the coordinate system above and writes `public/data/<game>-<version>-<character>-<move>.json`
-plus the list of them, `public/catalog.json`. Data files that no longer have a recording are removed.
-The output of a newer game version gets a new file name, and the site offers a version dropdown once a game has
-more than one version.
+Converts every recording into the coordinate system above, reduces the samples to their mean and standard deviation
+and writes `public/data/<game>-<version>-<character>-<move>.json` plus the list of them, `public/catalog.json`.
+Data files that no longer have a recording are removed. The output of a newer game version gets a new file name, and
+the site offers a version dropdown once a game has more than one version.
 
 ### Data format
 
 ```js
 {
-  format_version: 1, game: "t8", game_version: "3.03.06",
+  format_version: 2, game: "t8", game_version: "3.03.06",
   character: { id, name }, opponent: { id, name }, stage: { id, name },
-  move: "ssl", inputs: ["u", "", ...],
+  move: "ssl", inputs: ["u", "", ...], cancel_window: 10,
   idle: { animation_id, animation_frame, total_frames },
-  samples: [{ wait, idle_frame, frames: [Frame, Delta, Delta, ...] }],
-  cancels: { b: [{ frame: k, samples: [Delta, ...] }], db: [...] }
+  samples: [{ wait, idle_frame }],                  // how each sample started
+  frames: [Frame, Delta, Delta, ...],               // the move
+  cancels: { b: [{ frame: k, frames: [Delta, ...] }], db: [...] }  // frames k + 1 ... k + window
 }
 Frame = {
-  anim, frame, input, phase, posture, can_move, can_interact,
-  root: [x, y, z], rot,
-  cyl: { <name>: { c: [x, y, z], r, h } },  // hurt cylinders: center, radius, half height
-  col: { <name>: { c: [x, y, z], r } }      // player colliders the site needs: neck, lower_torso
+  anim, frame, input, phase, posture, can_move, can_interact,  // "?" when the samples disagree
+  rot,                                     // mean body rotation
+  pts: { <cylinder>: [x, y, z, sigma] },   // mean hurt cylinder center and the samples' standard deviation from it
+  sz: { <cylinder>: [radius, half_height] }
 }
 ```
 
-The frames are **delta-encoded** to keep the files small: the first frame of a sample is complete, and every other
-frame only contains the values that changed since the previous frame (nested objects are compared key by key,
-vectors as a whole), so values that never change, like most cylinder sizes, are stored once. To decode, start from the
-first frame and merge each delta into a copy of the previous frame. A cancel's delta is relative to the same sample's
-uncancelled frame k + 1 (or its last frame), so a delta without `anim` means the cancel did not change the animation.
-Positions are rounded to 0.1, rotations to 0.001 radians; `build.py` checks that decoding gives back exactly
-the rounded frames.
+**Samples** are reduced to one frame: positions are the mean over the samples, `sigma` is the root mean square
+distance of the samples from that mean (the site draws 3 sigma), the rotation is the circular mean.
+
+**Derived points.** The skeleton needs two points that have no hurt cylinder, and the character's root. In both games
+they are fixed offsets of hurt cylinders, so they are not stored: neck = head − (0, 0, 12), lower torso =
+upper torso − (0, 0, 6), root = lower torso. The player colliders at the elbows, knees and ankles are exactly the hurt
+cylinder centers. `build.py` checks all of this for every frame of every recording and refuses a recording where it
+does not hold.
+
+**Delta encoding.** The first frame of the move is complete, and every other frame only contains the values that
+changed since the previous frame (objects are compared key by key, arrays as a whole), so values that never change,
+like the cylinder sizes, are stored once. A cancel's first frame is a delta to the move's frame k, the cancel frame.
+To decode, merge each delta into a copy of the previous frame. Positions are rounded to 0.1, rotations to
+0.001 radians; `build.py` checks that decoding gives back exactly what it encoded.
 
 ## Website
 
@@ -133,7 +144,10 @@ Pushing to `master` deploys it to GitHub Pages (`.github/workflows/pages.yml`).
   Changing one dropdown keeps the rest, so going from T8 Jin SSL to T7 Jin SSL, or from SSL to its b cancel, is one click.
   *+ Add* copies the last row. The search box adds a row by typing (for example `t7 lee swr db`).
 - The 3D view shows the mean of the samples: hurt cylinders, a skeleton, a translucent 3σ skeleton for the spread
-  between samples, and a 100 unit rotation indicator at the root.
-- With a cancel selected, slider frame k shows the pose of the cancel pressed on frame k (frame k + 1).
+  between samples, and a 100 unit rotation indicator at the root. The legend shows animation, input and so on for the
+  shown frame (`?` when the samples disagree), the angle and distance to the opponent, and where the cancel is.
+- A row with a cancel also picks the frame the cancel is pressed on. The frame slider then shows the move up to that
+  frame, the 10 frames after the cancel and then holds the last one, so a cancel compares frame by frame with any
+  other row, including the same move without the cancel.
 - Rows can be hidden and mirrored on the Y axis, so left and right moves can be compared as if they went the same way.
 - The comparison is kept in the URL, so a link shows the same comparison.

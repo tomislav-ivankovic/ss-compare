@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Turns the raw recordings made by record.py into the website's data files.
 
-Reads every recording in the input directory, moves it into the comparison coordinate system, rounds it,
-delta-encodes it and writes public/data/<game>-<version>-<character>-<move>.json plus public/catalog.json.
-See README.md for the output format.
+Reads every recording in the input directory, moves each sample into the comparison coordinate system, reduces the
+samples to a mean and a standard deviation per skeleton point, delta-encodes the frames and writes
+public/data/<game>-<version>-<character>-<move>.json plus public/catalog.json. See README.md for the format.
 """
 
 import argparse
@@ -14,12 +14,35 @@ import os
 import re
 import sys
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
+RAW_FORMAT_VERSION = 2
 POSITION_DIGITS = 1
 ROTATION_DIGITS = 3
 SIZE_DIGITS = 1
-# The site only needs the colliders that have no hurt cylinder for the same body part.
-WEB_COLLIDERS = ("neck", "lower_torso")
+STATE_KEYS = ("anim", "frame", "input", "phase", "posture", "can_move", "can_interact")
+# The site derives these instead of storing them. build.py checks that they hold for every frame.
+SAME_AS_CYLINDER = ("left_elbow", "right_elbow", "left_knee", "right_knee", "left_ankle", "right_ankle")
+NECK_FROM_HEAD = (0.0, 0.0, -12.0)
+LOWER_TORSO_FROM_UPPER_TORSO = (0.0, 0.0, -6.0)
+TOLERANCE = 0.01
+
+
+class BuildError(Exception):
+    pass
+
+
+def check_derived_points(player):
+    """The colliders and the root are fixed offsets of hurt cylinder centers, so they are not stored."""
+    cylinders = {name: value["cylinder"]["center"] for name, value in player["hurt_cylinders"].items()}
+    colliders = {name: value["center"] for name, value in player["player_colliders"].items()}
+    expected = {name: cylinders[name] for name in SAME_AS_CYLINDER}
+    expected["neck"] = [c + o for c, o in zip(cylinders["head"], NECK_FROM_HEAD)]
+    expected["lower_torso"] = [c + o for c, o in zip(cylinders["upper_torso"], LOWER_TORSO_FROM_UPPER_TORSO)]
+    for name, point in expected.items():
+        if math.dist(point, colliders[name]) > TOLERANCE:
+            raise BuildError(f"Collider {name} is no longer derivable from the hurt cylinders.")
+    if math.dist(player["root_position"], colliders["lower_torso"]) > TOLERANCE:
+        raise BuildError("The root is no longer the lower torso collider's center.")
 
 
 def axes_of(first_frame):
@@ -29,7 +52,7 @@ def axes_of(first_frame):
     dx, dy = p2[0] - p1[0], p2[1] - p1[1]
     length = math.hypot(dx, dy)
     if length < 1e-6:
-        raise ValueError("Players are on top of each other in the first frame.")
+        raise BuildError("Players are on top of each other in the first frame.")
     x_axis = (dx / length, dy / length)
     return {"origin": (p2[0], p2[1], first_frame["floor_z"]), "x_axis": x_axis, "angle": math.atan2(x_axis[1], x_axis[0])}
 
@@ -39,17 +62,13 @@ def transform_point(point, axes):
     cx, cy = axes["x_axis"]
     x, y, z = point[0] - ox, point[1] - oy, point[2] - oz
     # A rotation (not a reflection), so angles and the "0 = +X, pi/2 = +Y" convention survive.
-    return [round(x * cx + y * cy, POSITION_DIGITS) + 0.0, round(-x * cy + y * cx, POSITION_DIGITS) + 0.0, round(z, POSITION_DIGITS) + 0.0]
+    return (x * cx + y * cy, -x * cy + y * cx, z)
 
 
-def transform_rotation(rotation, axes):
-    angle = rotation - axes["angle"]
-    angle = math.atan2(math.sin(angle), math.cos(angle))
-    return round(angle, ROTATION_DIGITS) + 0.0
-
-
-def convert_frame(frame, axes):
+def sample_frame(frame, axes):
+    """One sample's frame in the comparison coordinate system, not rounded yet."""
     player = frame["players"][0]
+    check_derived_points(player)
     return {
         "anim": player["animation_id"],
         "frame": player["animation_frame"],
@@ -58,22 +77,38 @@ def convert_frame(frame, axes):
         "posture": player.get("posture"),
         "can_move": player.get("can_move"),
         "can_interact": player.get("can_interact"),
-        "root": transform_point(player["root_position"], axes),
-        "rot": transform_rotation(player["body_rotation"], axes),
-        "cyl": {
-            name: {
-                "c": transform_point(value["cylinder"]["center"], axes),
-                "r": round(value["cylinder"]["radius"], SIZE_DIGITS),
-                "h": round(value["cylinder"]["half_height"], SIZE_DIGITS),
-            }
-            for name, value in player["hurt_cylinders"].items()
-        },
-        "col": {
-            name: {"c": transform_point(value["center"], axes), "r": round(value["radius"], SIZE_DIGITS)}
-            for name, value in player["player_colliders"].items()
-            if name in WEB_COLLIDERS
-        },
+        "rot": player["body_rotation"] - axes["angle"],
+        "points": {name: transform_point(v["cylinder"]["center"], axes) for name, v in player["hurt_cylinders"].items()},
+        "sizes": {name: (v["cylinder"]["radius"], v["cylinder"]["half_height"]) for name, v in player["hurt_cylinders"].items()},
     }
+
+
+def rounded(value, digits):
+    return round(value, digits) + 0.0  # + 0.0 turns -0.0 into 0.0.
+
+
+def reduce_samples(frames):
+    """Mean and standard deviation over the samples of one frame. Values the samples disagree on become '?'."""
+    count = len(frames)
+    result = {}
+    for key in STATE_KEYS:
+        values = [f[key] for f in frames]
+        result[key] = values[0] if all(v == values[0] for v in values) else "?"
+    sin = sum(math.sin(f["rot"]) for f in frames)
+    cos = sum(math.cos(f["rot"]) for f in frames)
+    result["rot"] = rounded(math.atan2(sin, cos), ROTATION_DIGITS)
+    points = {}
+    for name in frames[0]["points"]:
+        vectors = [f["points"][name] for f in frames]
+        mean = [sum(v[i] for v in vectors) / count for i in range(3)]
+        sigma = math.sqrt(sum(math.dist(v, mean) ** 2 for v in vectors) / count)
+        points[name] = [rounded(x, POSITION_DIGITS) for x in mean] + [rounded(sigma, POSITION_DIGITS)]
+    result["pts"] = points
+    result["sz"] = {
+        name: [rounded(sum(f["sizes"][name][i] for f in frames) / count, SIZE_DIGITS) for i in range(2)]
+        for name in frames[0]["sizes"]
+    }
+    return result
 
 
 def delta(previous, current):
@@ -85,7 +120,7 @@ def delta(previous, current):
             nested = delta(old, value)
             if nested:
                 result[key] = nested
-        elif value != old or key not in previous:
+        elif key not in previous or value != old:
             result[key] = value
     return result
 
@@ -100,18 +135,21 @@ def apply_delta(previous, change):
     return result
 
 
-def encode_frames(frames):
-    encoded = [frames[0]]
-    for previous, current in zip(frames, frames[1:]):
-        encoded.append(delta(previous, current))
+def encode(frames, start=None):
+    """Delta-encodes frames. Without start the first frame is stored whole, with start it is a delta to start."""
+    encoded = []
+    previous = start
+    for frame in frames:
+        encoded.append(frame if previous is None else delta(previous, frame))
+        previous = frame
+    decoded = []
+    previous = start
+    for change in encoded:
+        previous = change if previous is None else apply_delta(previous, change)
+        decoded.append(previous)
+    if decoded != frames:
+        raise BuildError("Delta encoding did not round-trip.")
     return encoded
-
-
-def decode_frames(encoded):
-    frames = [encoded[0]]
-    for change in encoded[1:]:
-        frames.append(apply_delta(frames[-1], change))
-    return frames
 
 
 def file_name_part(name):
@@ -119,30 +157,21 @@ def file_name_part(name):
 
 
 def convert_recording(raw):
-    samples = []
+    axes = [axes_of(sample["frames"][0]) for sample in raw["samples"]]
+    samples = [[sample_frame(frame, a) for frame in sample["frames"]] for sample, a in zip(raw["samples"], axes)]
+    length = len(raw["inputs"])
+    if any(len(s) != length for s in samples):
+        raise BuildError("Samples have different lengths.")
+    frames = [reduce_samples([s[i] for s in samples]) for i in range(length)]
     cancels = {}
-    decoded_samples = []
-    for sample in raw["samples"]:
-        axes = axes_of(sample["frames"][0])
-        frames = [convert_frame(frame, axes) for frame in sample["frames"]]
-        encoded = encode_frames(frames)
-        if decode_frames(encoded) != frames:
-            raise ValueError("Delta encoding did not round-trip.")
-        decoded_samples.append((axes, frames))
-        samples.append({"wait": sample["wait"], "idle_frame": sample["frames"][0]["players"][0]["animation_frame"], "frames": encoded})
     for cancel, entries in raw["cancels"].items():
         converted = []
         for entry in entries:
             k = entry["frame"]
-            poses = []
-            for (axes, frames), pose in zip(decoded_samples, entry["samples"]):
-                reference = frames[min(k + 1, len(frames) - 1)]
-                frame = convert_frame(pose, axes)
-                change = delta(reference, frame)
-                if apply_delta(reference, change) != frame:
-                    raise ValueError("Cancel delta did not round-trip.")
-                poses.append(change)
-            converted.append({"frame": k, "samples": poses})
+            windows = [[sample_frame(frame, a) for frame in window] for window, a in zip(entry["samples"], axes)]
+            window = [reduce_samples([w[t] for w in windows]) for t in range(len(windows[0]))]
+            # The window continues the move from frame k, so its first frame is a delta to frame k.
+            converted.append({"frame": k, "frames": encode(window, start=frames[k])})
         cancels[cancel] = converted
     return {
         "format_version": FORMAT_VERSION,
@@ -153,8 +182,12 @@ def convert_recording(raw):
         "stage": raw["stage"],
         "move": raw["move"],
         "inputs": raw["inputs"],
+        "cancel_window": raw["cancel_window"],
         "idle": raw["idle"],
-        "samples": samples,
+        "samples": [
+            {"wait": s["wait"], "idle_frame": s["frames"][0]["players"][0]["animation_frame"]} for s in raw["samples"]
+        ],
+        "frames": encode(frames),
         "cancels": cancels,
     }
 
@@ -171,16 +204,19 @@ def main():
     written = set()
     raw_bytes = 0
     out_bytes = 0
+    problems = 0
     for path in sorted(glob.glob(os.path.join(args.recordings, "*.json"))):
         with open(path) as file:
             raw = json.load(file)
-        if raw.get("format_version") != 1:
-            print(f"Skipping {path}: unknown format.", file=sys.stderr)
+        if raw.get("format_version") != RAW_FORMAT_VERSION:
+            print(f"Skipping {path}: raw format {raw.get('format_version')}, expected {RAW_FORMAT_VERSION}.", file=sys.stderr)
+            problems += 1
             continue
         try:
             converted = convert_recording(raw)
-        except (ValueError, KeyError, IndexError) as error:
+        except (BuildError, KeyError, IndexError) as error:
             print(f"Skipping {path}: {error}", file=sys.stderr)
+            problems += 1
             continue
         file_name = f"{raw['game']}-{raw['game_version']}-{file_name_part(raw['character']['name'])}-{raw['move']}.json"
         out_path = os.path.join(data_directory, file_name)
@@ -197,8 +233,9 @@ def main():
                 "character_name": raw["character"]["name"],
                 "move": raw["move"],
                 "frames": len(raw["inputs"]),
-                "samples": len(raw["samples"]),
                 "cancels": sorted(raw["cancels"]),
+                "cancel_frames": sorted({e["frame"] for entries in raw["cancels"].values() for e in entries}),
+                "cancel_window": raw["cancel_window"],
                 "file_name": file_name,
             }
         )
@@ -209,6 +246,8 @@ def main():
     with open(os.path.join(args.public, "catalog.json"), "w") as file:
         json.dump(catalog, file, separators=(",", ":"))
     print(f"Wrote {len(catalog)} files: {raw_bytes / 1e6:.1f} MB of recordings became {out_bytes / 1e6:.1f} MB of data.")
+    if problems:
+        print(f"{problems} recordings were skipped, see above.", file=sys.stderr)
 
 
 if __name__ == "__main__":
