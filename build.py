@@ -14,11 +14,11 @@ import os
 import re
 import sys
 
-FORMAT_VERSION = 2
+FORMAT_VERSION = 3
 RAW_FORMAT_VERSION = 2
-POSITION_DIGITS = 1
-ROTATION_DIGITS = 3
-SIZE_DIGITS = 1
+# Numbers are stored as integers: positions and sizes in 0.1 units, rotations in 0.001 radians.
+POSITION_SCALE = 10
+ROTATION_SCALE = 1000
 STATE_KEYS = ("anim", "frame", "input", "phase", "posture", "can_move", "can_interact")
 # The site derives these instead of storing them. build.py checks that they hold for every frame.
 SAME_AS_CYLINDER = ("left_elbow", "right_elbow", "left_knee", "right_knee", "left_ankle", "right_ankle")
@@ -83,12 +83,15 @@ def sample_frame(frame, axes):
     }
 
 
-def rounded(value, digits):
-    return round(value, digits) + 0.0  # + 0.0 turns -0.0 into 0.0.
+def scaled(value, scale):
+    return int(round(value * scale))
 
 
-def reduce_samples(frames):
-    """Mean and standard deviation over the samples of one frame. Values the samples disagree on become '?'."""
+def reduce_samples(frames, names):
+    """Mean and standard deviation over the samples of one frame. Values the samples disagree on become '?'.
+
+    p = [x, y, z, sigma] per point in the order of names, s = [radius, half_height] per point, both flattened.
+    """
     count = len(frames)
     result = {}
     for key in STATE_KEYS:
@@ -96,42 +99,35 @@ def reduce_samples(frames):
         result[key] = values[0] if all(v == values[0] for v in values) else "?"
     sin = sum(math.sin(f["rot"]) for f in frames)
     cos = sum(math.cos(f["rot"]) for f in frames)
-    result["rot"] = rounded(math.atan2(sin, cos), ROTATION_DIGITS)
-    points = {}
-    for name in frames[0]["points"]:
+    result["rot"] = scaled(math.atan2(sin, cos), ROTATION_SCALE)
+    points = []
+    sizes = []
+    for name in names:
         vectors = [f["points"][name] for f in frames]
         mean = [sum(v[i] for v in vectors) / count for i in range(3)]
         sigma = math.sqrt(sum(math.dist(v, mean) ** 2 for v in vectors) / count)
-        points[name] = [rounded(x, POSITION_DIGITS) for x in mean] + [rounded(sigma, POSITION_DIGITS)]
-    result["pts"] = points
-    result["sz"] = {
-        name: [rounded(sum(f["sizes"][name][i] for f in frames) / count, SIZE_DIGITS) for i in range(2)]
-        for name in frames[0]["sizes"]
-    }
+        points += [scaled(x, POSITION_SCALE) for x in mean] + [scaled(sigma, POSITION_SCALE)]
+        sizes += [scaled(sum(f["sizes"][name][i] for f in frames) / count, POSITION_SCALE) for i in range(2)]
+    result["p"] = points
+    result["s"] = sizes
     return result
 
 
 def delta(previous, current):
-    """Only the values of current that differ from previous. Lists (vectors) are compared as a whole."""
+    """Only the values of current that differ from previous. p becomes the change of each number since previous,
+    because points move little from frame to frame."""
     result = {}
     for key, value in current.items():
-        old = previous.get(key) if isinstance(previous, dict) else None
-        if isinstance(value, dict) and isinstance(old, dict):
-            nested = delta(old, value)
-            if nested:
-                result[key] = nested
-        elif key not in previous or value != old:
-            result[key] = value
+        if value == previous.get(key):
+            continue
+        result[key] = [a - b for a, b in zip(value, previous[key])] if key == "p" else value
     return result
 
 
 def apply_delta(previous, change):
     result = dict(previous)
     for key, value in change.items():
-        if isinstance(value, dict) and isinstance(previous.get(key), dict):
-            result[key] = apply_delta(previous[key], value)
-        else:
-            result[key] = value
+        result[key] = [a + b for a, b in zip(previous[key], value)] if key == "p" else value
     return result
 
 
@@ -162,14 +158,15 @@ def convert_recording(raw):
     length = len(raw["inputs"])
     if any(len(s) != length for s in samples):
         raise BuildError("Samples have different lengths.")
-    frames = [reduce_samples([s[i] for s in samples]) for i in range(length)]
+    names = sorted(samples[0][0]["points"])
+    frames = [reduce_samples([s[i] for s in samples], names) for i in range(length)]
     cancels = {}
     for cancel, entries in raw["cancels"].items():
         converted = []
         for entry in entries:
             k = entry["frame"]
             windows = [[sample_frame(frame, a) for frame in window] for window, a in zip(entry["samples"], axes)]
-            window = [reduce_samples([w[t] for w in windows]) for t in range(len(windows[0]))]
+            window = [reduce_samples([w[t] for w in windows], names) for t in range(len(windows[0]))]
             # The window continues the move from frame k, so its first frame is a delta to frame k.
             converted.append({"frame": k, "frames": encode(window, start=frames[k])})
         cancels[cancel] = converted
@@ -184,6 +181,7 @@ def convert_recording(raw):
         "inputs": raw["inputs"],
         "cancel_window": raw["cancel_window"],
         "idle": raw["idle"],
+        "points": names,
         "samples": [
             {"wait": s["wait"], "idle_frame": s["frames"][0]["players"][0]["animation_frame"]} for s in raw["samples"]
         ],

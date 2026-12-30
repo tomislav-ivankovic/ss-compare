@@ -104,21 +104,25 @@ the site offers a version dropdown once a game has more than one version.
 
 ```js
 {
-  format_version: 2, game: "t8", game_version: "3.03.06",
+  format_version: 3, game: "t8", game_version: "3.03.06",
   character: { id, name }, opponent: { id, name }, stage: { id, name },
   move: "ssl", inputs: ["u", "", ...], cancel_window: 10,
   idle: { animation_id, animation_frame, total_frames },
   samples: [{ wait, idle_frame }],                  // how each sample started
+  points: ["head", "left_ankle", ...],             // the hurt cylinders, in the order of p and s
   frames: [Frame, Delta, Delta, ...],               // the move
   cancels: { b: [{ frame: k, frames: [Delta, ...] }], db: [...] }  // frames k + 1 ... k + window
 }
 Frame = {
   anim, frame, input, phase, posture, can_move, can_interact,  // "?" when the samples disagree
-  rot,                                     // mean body rotation
-  pts: { <cylinder>: [x, y, z, sigma] },   // mean hurt cylinder center and the samples' standard deviation from it
-  sz: { <cylinder>: [radius, half_height] }
+  rot,                 // mean body rotation, in 0.001 radians
+  p: [x, y, z, sigma, x, y, z, sigma, ...],  // per point: mean hurt cylinder center and the samples' standard deviation
+  s: [radius, half_height, ...]               // per point: hurt cylinder size
 }
 ```
+
+All numbers are integers: positions and sizes in 0.1 units (divide by 10), rotations in 0.001 radians (divide by
+1000).
 
 **Samples** are reduced to one frame: positions are the mean over the samples, `sigma` is the root mean square
 distance of the samples from that mean (the site draws 3 sigma), the rotation is the circular mean.
@@ -129,11 +133,12 @@ upper torso − (0, 0, 6), root = lower torso. The player colliders at the elbow
 cylinder centers. `build.py` checks all of this for every frame of every recording and refuses a recording where it
 does not hold.
 
-**Delta encoding.** The first frame of the move is complete, and every other frame only contains the values that
-changed since the previous frame (objects are compared key by key, arrays as a whole), so values that never change,
-like the cylinder sizes, are stored once. A cancel's first frame is a delta to the move's frame k, the cancel frame.
-To decode, merge each delta into a copy of the previous frame. Positions are rounded to 0.1, rotations to
-0.001 radians; `build.py` checks that decoding gives back exactly what it encoded.
+**Delta encoding.** The first frame of the move is complete. Every other frame (a Delta) only contains the keys that
+changed since the previous frame. For `p` it contains the change of every number (add it to the previous frame's
+`p`), because the points move only a little from frame to frame; for every other key it contains the new value. So
+values that never change, like the cylinder sizes, are stored once. A cancel's first frame is a delta to the move's
+frame k, the cancel frame. `build.py` checks that decoding gives back exactly what it encoded, so the only loss is the
+rounding to 0.1 units and 0.001 radians.
 
 ## Website
 
