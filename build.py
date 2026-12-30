@@ -183,7 +183,8 @@ def convert_recording(raw):
         "idle": raw["idle"],
         "points": names,
         "samples": [
-            {"wait": s["wait"], "idle_frame": s["frames"][0]["players"][0]["animation_frame"]} for s in raw["samples"]
+            # The idle frame each sample's first recorded frame was on.
+            {"idle_frame": s["frames"][0]["players"][0]["animation_frame"]} for s in raw["samples"]
         ],
         "frames": encode(frames),
         "cancels": cancels,

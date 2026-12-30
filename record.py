@@ -9,6 +9,7 @@ import argparse
 import json
 import os
 import re
+import signal
 import sys
 import time
 import urllib.error
@@ -18,7 +19,7 @@ PROTOCOL_VERSION = "2026-07-28"
 DEFAULT_PORTS = {"t7": 33137, "t8": 33138}
 DEFAULT_STAGES = {"t7": "INFINITE AZURE", "t8": "COLISEUM OF FATE"}
 DEFAULT_OPPONENT = "JIN"
-SLOT = "slot_1"
+SLOTS = [f"slot_{i}" for i in range(1, 11)]  # one save state per sample
 MOVES = ("ssl", "ssr", "swl", "swr")
 CANCELS = ("b", "db")
 CLEAR_TAI_EVERY = 500
@@ -147,12 +148,12 @@ def raw_path(out, game, version, character, move):
     return os.path.join(out, f"{game}-{version}-{file_name_part(character['name'])}-{move}.json")
 
 
-def sample_waits(idle_total, args):
-    """Idle frames to wait before each sample: spread evenly over the first idle_window frames of the idle animation,
-    or over the whole animation when it is shorter. Long idles have parts (like dances) that only play when the
-    player stands still for seconds, so they are left out."""
+def sample_starts(idle_total, args):
+    """Idle frames (counted 1 to idle_total, like the game) the samples start on: spread evenly over the first
+    idle_window frames of the idle animation, or over the whole animation when it is shorter. Long idles have parts
+    (like dances) that only play when the player stands still for seconds, so they are left out."""
     span = min(idle_total, args.idle_window)
-    return [round(i * span / args.samples) for i in range(args.samples)]
+    return [1 + round(i * span / args.samples) for i in range(args.samples)]
 
 
 def is_recorded(path, args):
@@ -162,14 +163,20 @@ def is_recorded(path, args):
             raw = json.load(file)
     except (OSError, ValueError):
         return False
-    waits = [sample.get("wait") for sample in raw.get("samples", [])]
-    return (
-        raw.get("format_version") == FORMAT_VERSION
-        and raw.get("cancel_window") == args.cancel_window
-        and len(waits) == args.samples
-        # Recordings made before the idle window existed are still valid when their idle animation was short enough.
-        and waits == sample_waits(raw.get("idle", {}).get("total_frames", 0), args)
-    )
+    samples = raw.get("samples", [])
+    idle_total = raw.get("idle", {}).get("total_frames", 0)
+    if (
+        raw.get("format_version") != FORMAT_VERSION
+        or raw.get("cancel_window") != args.cancel_window
+        or len(samples) != args.samples
+    ):
+        return False
+    if all("idle_frame" in sample for sample in samples):
+        return [sample["idle_frame"] for sample in samples] == sample_starts(idle_total, args)
+    # Recorded before the samples had their own snapshots: they waited in the idle animation instead, spread evenly
+    # over all of it. That is the same kind of sample when the whole idle animation fits in the idle window.
+    old_waits = [round(i * idle_total / args.samples) for i in range(args.samples)]
+    return idle_total <= args.idle_window and [sample.get("wait") for sample in samples] == old_waits
 
 
 def write_json(path, value):
@@ -185,8 +192,8 @@ class Recorder:
         self.runs = 0
         self.run_seconds = 0.0
 
-    def play(self, rows):
-        """Plays the player 1 inputs from the snapshot, recording one frame per row."""
+    def play(self, rows, slot):
+        """Plays the player 1 inputs from the sample's snapshot, recording one frame per row."""
         if self.runs and self.runs % CLEAR_TAI_EVERY == 0:
             self.irony.call("clear_tai_sequence")
         started = time.monotonic()
@@ -199,7 +206,7 @@ class Recorder:
                 "range": "sequence",
                 "repeat": False,
                 "fast_simulation": True,
-                "restore_slot": SLOT,
+                "restore_slot": slot,
                 "recording_mode": "clear_and_record",
                 "wait": True,
             },
@@ -217,20 +224,24 @@ class Recorder:
     def frame(self, index):
         return self.irony.call("get_frame", {"frame_index": index, "selection": FRAME_SELECTION})
 
-    def record_move(self, inputs, waits, cancels, cancel_frames, cancel_window):
+    def record_move(self, inputs, starts, cancels, cancel_frames, cancel_window):
         samples = []
-        for wait in waits:
-            self.play([""] * wait + inputs)
-            samples.append({"wait": wait, "frames": self.frames(wait, len(inputs))})
+        for slot, start in zip(SLOTS, starts):
+            self.play(inputs, slot)
+            frames = self.frames(0, len(inputs))
+            first = frames[0]["players"][0]["animation_frame"]
+            if first != start:
+                raise ToolError(f"The sample from {slot} started on idle frame {first} instead of {start}.")
+            samples.append({"idle_frame": start, "frames": frames})
         recorded_cancels = {}
         for cancel in cancels:
             entries = []
             for k in cancel_frames:
                 poses = []
-                for wait in waits:
+                for slot in SLOTS[: len(starts)]:
                     # The cancel input is pressed on move frame k and held, the game shows it from frame k + 1.
-                    self.play([""] * wait + inputs[:k] + [cancel] * (cancel_window + 1))
-                    poses.append(self.frames(wait + k + 1, cancel_window))
+                    self.play(inputs[:k] + [cancel] * (cancel_window + 1), slot)
+                    poses.append(self.frames(k + 1, cancel_window))
                 entries.append({"frame": k, "samples": poses})
             recorded_cancels[cancel] = entries
         return samples, recorded_cancels
@@ -252,15 +263,41 @@ def wait_for_round_frame(irony, frame, timeout=30):
         time.sleep(0.1)
 
 
-def idle_phase(irony):
-    """Restores the snapshot and returns player 1's idle animation (id, frame, total frames)."""
-    irony.call("restore_save_state", {"slot": SLOT})
+def idle_state(irony):
     frame = irony.call(
         "get_frame",
         {"selection": ["/players/0/animation_id", "/players/0/animation_frame", "/players/0/animation_total_frames"]},
     )
     player = frame["players"][0]
     return player["animation_id"], player["animation_frame"], player["animation_total_frames"]
+
+
+def take_sample_snapshots(irony, args):
+    """Pauses the game and steps it through player 1's idle animation, taking one snapshot per sample right before
+    the sample's start. So every run starts its inputs right away instead of waiting in the idle animation.
+    Returns the idle animation (id, total frames) and the idle frames the samples start on."""
+    irony.call("set_simulation_mode", {"mode": "paused"})
+    idle_id, frame, idle_total = idle_state(irony)
+    starts = sample_starts(idle_total, args)
+    for slot, start in zip(SLOTS, starts):
+        # A run's first recorded frame is one frame after its snapshot. Frame 1 follows frame idle_total.
+        target = (start - 2) % idle_total + 1
+        steps = (target - frame) % idle_total
+        if steps:
+            irony.call("advance_simulation", {"frames": steps})
+        current_id, frame, _ = idle_state(irony)
+        if current_id != idle_id or frame != target:
+            raise ToolError(f"Expected idle animation {idle_id} at frame {target}, got {current_id} at frame {frame}.")
+        irony.call("take_snapshot", {"slot": slot})
+    return idle_id, idle_total, starts
+
+
+def resume_simulation(irony):
+    """Back to real time, so menus and loading work. Fails harmlessly where the simulation cannot be controlled."""
+    try:
+        irony.call("set_simulation_mode", {"mode": "realtime"})
+    except ToolError:
+        pass
 
 
 def main():
@@ -294,14 +331,23 @@ def main():
     for cancel in cancels:
         if cancel not in CANCELS:
             raise SystemExit(f"Unknown cancel '{cancel}'. Known: {', '.join(CANCELS)}, none")
-    if args.samples < 1:
-        raise SystemExit("--samples must be at least 1.")
+    if not 1 <= args.samples <= len(SLOTS):
+        raise SystemExit(f"--samples must be from 1 to {len(SLOTS)} (one save state slot each).")
     if args.idle_window < 1:
         raise SystemExit("--idle-window must be at least 1.")
     if args.cancel_window < 1:
         raise SystemExit("--cancel-window must be at least 1.")
 
     irony = Irony(args.port or DEFAULT_PORTS[args.game])
+    # The game is paused while recording. Stopping the script (Ctrl+C or a kill) puts it back to real time.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    try:
+        record_all(irony, args, moves, cancels)
+    finally:
+        resume_simulation(irony)
+
+
+def record_all(irony, args, moves, cancels):
     character_list = irony.call("list_characters")["characters"]
     stage_list = irony.call("list_stages")["stages"]
     regular = [c for c in character_list if c["kind"] == "regular"]
@@ -338,6 +384,7 @@ def main():
             print(f"{label}: already recorded, skipping.")
             continue
         print(f"{label}: setting up practice...", flush=True)
+        resume_simulation(irony)
         irony.call(
             "setup_practice",
             {
@@ -348,20 +395,18 @@ def main():
             },
         )
         wait_for_round_frame(irony, SNAPSHOT_ROUND_FRAME)
-        irony.call("take_snapshot", {"slot": SLOT})
         version = irony.call("get_frame", {"selection": ["/game_version"]})["game_version"]
         todo = missing_moves()
         if not todo:
             print(f"{label}: already recorded, skipping.")
             continue
-        idle_id, idle_frame, idle_total = idle_phase(irony)
-        waits = sample_waits(idle_total, args)
-        print(f"{label}: idle animation {idle_id} at frame {idle_frame} of {idle_total}, waits {waits}.", flush=True)
+        idle_id, idle_total, starts = take_sample_snapshots(irony, args)
+        print(f"{label}: idle animation {idle_id} of {idle_total} frames, samples start on idle frames {starts}.", flush=True)
         for move in todo:
             move_started = time.monotonic()
             try:
                 samples, recorded_cancels = recorder.record_move(
-                    plan[move], waits, cancels, cancel_frames[move], args.cancel_window
+                    plan[move], starts, cancels, cancel_frames[move], args.cancel_window
                 )
             except ToolError as error:
                 print(f"{label} {move}: {error}", file=sys.stderr)
@@ -381,7 +426,7 @@ def main():
                     "inputs": plan[move],
                     "cancel_window": args.cancel_window,
                     "idle_window": args.idle_window,
-                    "idle": {"animation_id": idle_id, "animation_frame": idle_frame, "total_frames": idle_total},
+                    "idle": {"animation_id": idle_id, "total_frames": idle_total},
                     "samples": samples,
                     "cancels": recorded_cancels,
                 },
