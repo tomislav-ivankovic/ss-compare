@@ -147,6 +147,20 @@ def raw_path(out, game, version, character, move):
     return os.path.join(out, f"{game}-{version}-{file_name_part(character['name'])}-{move}.json")
 
 
+def is_recorded(path, args):
+    """A file counts as recorded when it has the current format and was recorded with the same settings."""
+    try:
+        with open(path) as file:
+            raw = json.load(file)
+    except (OSError, ValueError):
+        return False
+    return (
+        raw.get("format_version") == FORMAT_VERSION
+        and raw.get("cancel_window") == args.cancel_window
+        and len(raw.get("samples", [])) == args.samples
+    )
+
+
 def write_json(path, value):
     temporary = path + ".tmp"
     with open(temporary, "w") as file:
@@ -301,7 +315,7 @@ def main():
         label = f"[{index}/{len(characters)}] {character['name']}"
 
         def missing_moves():
-            return [m for m in moves if args.force or not os.path.exists(raw_path(args.out, args.game, version, character, m))]
+            return [m for m in moves if args.force or not is_recorded(raw_path(args.out, args.game, version, character, m), args)]
 
         if version is not None and not missing_moves():
             print(f"{label}: already recorded, skipping.")

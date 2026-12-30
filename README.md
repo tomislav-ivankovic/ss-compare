@@ -78,7 +78,8 @@ python3 record.py --game t8 --characters jin,kazuya --moves ssl,ssr --samples 3 
 | `--force`         | off                           | re-record files that already exist                             |
 | `--dry-run`       | off                           | only print what would be recorded                              |
 
-Recording is resumable: files that already exist are skipped, so a stopped run continues where it stopped.
+Recording is resumable: files that already exist in the current format, with the same samples and cancel window, are
+skipped, so a stopped run continues where it stopped. Older files are recorded again.
 A move that fails is skipped with an error (and Irony's latest warnings) and recorded the next time the script runs.
 A full game takes a few hours (about 2240 short tool assisted input runs per character, 70–200 ms each).
 
