@@ -14,14 +14,17 @@ import os
 import re
 import sys
 
-FORMAT_VERSION = 3
+FORMAT_VERSION = 4
 RAW_FORMAT_VERSION = 2
 # Numbers are stored as integers: positions and sizes in 0.1 units, rotations in 0.001 radians.
 POSITION_SCALE = 10
 ROTATION_SCALE = 1000
 STATE_KEYS = ("anim", "frame", "input", "phase", "posture", "can_move", "can_interact")
+# Joints with both a hurt cylinder and a player collider. The collider's center is the joint. The hurt cylinder is
+# usually centered on it too, but can be stretched up or down (Fahkumram's knees in Tekken 7), so the skeleton uses
+# the collider and the cylinder is stored as an offset from it.
+JOINTS_WITH_COLLIDERS = ("left_elbow", "right_elbow", "left_knee", "right_knee", "left_ankle", "right_ankle")
 # The site derives these instead of storing them. build.py checks that they hold for every frame.
-SAME_AS_CYLINDER = ("left_elbow", "right_elbow", "left_knee", "right_knee", "left_ankle", "right_ankle")
 NECK_FROM_HEAD = (0.0, 0.0, -12.0)
 LOWER_TORSO_FROM_UPPER_TORSO = (0.0, 0.0, -6.0)
 TOLERANCE = 0.01
@@ -31,18 +34,31 @@ class BuildError(Exception):
     pass
 
 
-def check_derived_points(player):
-    """The colliders and the root are fixed offsets of hurt cylinder centers, so they are not stored."""
+def skeleton(player):
+    """The skeleton point of every hurt cylinder and how far the cylinder's center is above it (negative: below).
+
+    Also checks that the points that are not stored can be derived: the colliders without a hurt cylinder (neck, lower
+    torso) are fixed offsets of hurt cylinder centers, and the root is the lower torso collider's center."""
     cylinders = {name: value["cylinder"]["center"] for name, value in player["hurt_cylinders"].items()}
     colliders = {name: value["center"] for name, value in player["player_colliders"].items()}
-    expected = {name: cylinders[name] for name in SAME_AS_CYLINDER}
-    expected["neck"] = [c + o for c, o in zip(cylinders["head"], NECK_FROM_HEAD)]
-    expected["lower_torso"] = [c + o for c, o in zip(cylinders["upper_torso"], LOWER_TORSO_FROM_UPPER_TORSO)]
+    points = {}
+    offsets = {}
+    for name, center in cylinders.items():
+        point = colliders[name] if name in JOINTS_WITH_COLLIDERS else center
+        if math.dist(center[:2], point[:2]) > TOLERANCE:
+            raise BuildError(f"Hurt cylinder {name} is no longer straight above or below its joint.")
+        points[name] = point
+        offsets[name] = center[2] - point[2]
+    expected = {
+        "neck": [c + o for c, o in zip(cylinders["head"], NECK_FROM_HEAD)],
+        "lower_torso": [c + o for c, o in zip(cylinders["upper_torso"], LOWER_TORSO_FROM_UPPER_TORSO)],
+    }
     for name, point in expected.items():
         if math.dist(point, colliders[name]) > TOLERANCE:
             raise BuildError(f"Collider {name} is no longer derivable from the hurt cylinders.")
     if math.dist(player["root_position"], colliders["lower_torso"]) > TOLERANCE:
         raise BuildError("The root is no longer the lower torso collider's center.")
+    return points, offsets
 
 
 def axes_of(first_frame):
@@ -68,7 +84,7 @@ def transform_point(point, axes):
 def sample_frame(frame, axes):
     """One sample's frame in the comparison coordinate system, not rounded yet."""
     player = frame["players"][0]
-    check_derived_points(player)
+    points, offsets = skeleton(player)
     return {
         "anim": player["animation_id"],
         "frame": player["animation_frame"],
@@ -78,7 +94,8 @@ def sample_frame(frame, axes):
         "can_move": player.get("can_move"),
         "can_interact": player.get("can_interact"),
         "rot": player["body_rotation"] - axes["angle"],
-        "points": {name: transform_point(v["cylinder"]["center"], axes) for name, v in player["hurt_cylinders"].items()},
+        "points": {name: transform_point(point, axes) for name, point in points.items()},
+        "offsets": offsets,  # vertical, so the transform (a rotation about Z) does not change them
         "sizes": {name: (v["cylinder"]["radius"], v["cylinder"]["half_height"]) for name, v in player["hurt_cylinders"].items()},
     }
 
@@ -90,7 +107,8 @@ def scaled(value, scale):
 def reduce_samples(frames, names):
     """Mean and standard deviation over the samples of one frame. Values the samples disagree on become '?'.
 
-    p = [x, y, z, sigma] per point in the order of names, s = [radius, half_height] per point, both flattened.
+    p = [x, y, z, sigma] per point in the order of names, s = [radius, half_height] per point and o = the hurt
+    cylinder's center height above the point, all flattened.
     """
     count = len(frames)
     result = {}
@@ -102,14 +120,17 @@ def reduce_samples(frames, names):
     result["rot"] = scaled(math.atan2(sin, cos), ROTATION_SCALE)
     points = []
     sizes = []
+    offsets = []
     for name in names:
         vectors = [f["points"][name] for f in frames]
         mean = [sum(v[i] for v in vectors) / count for i in range(3)]
         sigma = math.sqrt(sum(math.dist(v, mean) ** 2 for v in vectors) / count)
         points += [scaled(x, POSITION_SCALE) for x in mean] + [scaled(sigma, POSITION_SCALE)]
         sizes += [scaled(sum(f["sizes"][name][i] for f in frames) / count, POSITION_SCALE) for i in range(2)]
+        offsets.append(scaled(sum(f["offsets"][name] for f in frames) / count, POSITION_SCALE))
     result["p"] = points
     result["s"] = sizes
+    result["o"] = offsets
     return result
 
 

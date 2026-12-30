@@ -272,19 +272,39 @@ def idle_state(irony):
     return player["animation_id"], player["animation_frame"], player["animation_total_frames"]
 
 
+MAX_IDLE_SEARCH = 5000  # frames to step at most while looking for the start of the idle animation
+
+
 def take_sample_snapshots(irony, args):
     """Pauses the game and steps it through player 1's idle animation, taking one snapshot per sample right before
     the sample's start. So every run starts its inputs right away instead of waiting in the idle animation.
-    Returns the idle animation (id, total frames) and the idle frames the samples start on."""
+    Returns the idle animation (id, total frames) and the idle frames the samples start on.
+
+    Some idle animations do not simply loop: when they end, the game can play another idle animation first (Azucena
+    in Tekken 8 has variations of about 150 frames). So the first sample's snapshot is taken by stepping one frame at
+    a time from the end of the idle animation, until the idle animation starts again on frame 1."""
     irony.call("set_simulation_mode", {"mode": "paused"})
     idle_id, frame, idle_total = idle_state(irony)
     starts = sample_starts(idle_total, args)
-    for slot, start in zip(SLOTS, starts):
-        # A run's first recorded frame is one frame after its snapshot. Frame 1 follows frame idle_total.
-        target = (start - 2) % idle_total + 1
-        steps = (target - frame) % idle_total
-        if steps:
-            irony.call("advance_simulation", {"frames": steps})
+    if frame < idle_total:
+        irony.call("advance_simulation", {"frames": idle_total - frame})
+    stepped = 0
+    while True:
+        irony.call("take_snapshot", {"slot": SLOTS[0]})
+        irony.call("advance_simulation", {"frames": 1})
+        current_id, frame, current_total = idle_state(irony)
+        if current_id == idle_id and frame == 1:
+            break
+        stepped += 1
+        if stepped > MAX_IDLE_SEARCH:
+            raise ToolError(f"Idle animation {idle_id} did not start again within {MAX_IDLE_SEARCH} frames.")
+        if current_id != idle_id and current_total - frame > 1:
+            # Inside another animation: skip to its last frame, then keep stepping one frame at a time.
+            irony.call("advance_simulation", {"frames": current_total - frame - 1})
+    # Now on idle frame 1. The other samples start later in this same cycle of the idle animation.
+    for slot, start in zip(SLOTS[1:], starts[1:]):
+        target = start - 1  # A run's first recorded frame is one frame after its snapshot.
+        irony.call("advance_simulation", {"frames": target - frame})
         current_id, frame, _ = idle_state(irony)
         if current_id != idle_id or frame != target:
             raise ToolError(f"Expected idle animation {idle_id} at frame {target}, got {current_id} at frame {frame}.")
@@ -400,7 +420,13 @@ def record_all(irony, args, moves, cancels):
         if not todo:
             print(f"{label}: already recorded, skipping.")
             continue
-        idle_id, idle_total, starts = take_sample_snapshots(irony, args)
+        try:
+            idle_id, idle_total, starts = take_sample_snapshots(irony, args)
+        except ToolError as error:
+            print(f"{label}: {error}", file=sys.stderr)
+            irony.print_logs()
+            print(f"{label}: skipped, run again to retry.", file=sys.stderr)
+            continue
         print(f"{label}: idle animation {idle_id} of {idle_total} frames, samples start on idle frames {starts}.", flush=True)
         for move in todo:
             move_started = time.monotonic()
