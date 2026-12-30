@@ -272,7 +272,30 @@ def idle_state(irony):
     return player["animation_id"], player["animation_frame"], player["animation_total_frames"]
 
 
-MAX_IDLE_SEARCH = 5000  # frames to step at most while looking for the start of the idle animation
+MAX_IDLE_SEARCH = 2000  # frames to step at most while looking for the start of the idle animation
+CROUCH_FRAMES = 20  # how long d is held to crouch, when standing back up is needed to restart the idle animation
+
+
+def step_to_idle_start(irony, idle_id, skip_other_animations):
+    """Steps until the idle animation starts on frame 1, taking the first sample's snapshot before every step, so the
+    snapshot is from the frame before. Returns False when another animation loops instead, the idle never comes back.
+
+    With skip_other_animations, an animation other than the idle is fast-forwarded to its last frame. That is only
+    right when nothing interrupts it, so not while standing back up."""
+    started = set()
+    for _ in range(MAX_IDLE_SEARCH):
+        irony.call("take_snapshot", {"slot": SLOTS[0]})
+        irony.call("advance_simulation", {"frames": 1})
+        current_id, frame, current_total = idle_state(irony)
+        if current_id == idle_id and frame == 1:
+            return True
+        if current_id != idle_id and frame == 1:
+            if current_id in started:
+                return False
+            started.add(current_id)
+        if skip_other_animations and current_id != idle_id and current_total - frame > 1:
+            irony.call("advance_simulation", {"frames": current_total - frame - 1})
+    raise ToolError(f"Idle animation {idle_id} did not start again within {MAX_IDLE_SEARCH} frames.")
 
 
 def take_sample_snapshots(irony, args):
@@ -280,27 +303,37 @@ def take_sample_snapshots(irony, args):
     the sample's start. So every run starts its inputs right away instead of waiting in the idle animation.
     Returns the idle animation (id, total frames) and the idle frames the samples start on.
 
-    Some idle animations do not simply loop: when they end, the game can play another idle animation first (Azucena
-    in Tekken 8 has variations of about 150 frames). So the first sample's snapshot is taken by stepping one frame at
-    a time from the end of the idle animation, until the idle animation starts again on frame 1."""
+    The first sample starts on idle frame 1, so the idle animation has to start again first:
+    - Usually it just loops, or plays a variation first (Azucena in Tekken 8 has some of about 150 frames).
+    - Some characters switch to a variation that loops forever (Raven in Tekken 8). Then player 1 holds d to crouch
+      and stands back up, which ends in the idle animation's frame 1 like the end of any move, in the same spot."""
     irony.call("set_simulation_mode", {"mode": "paused"})
     idle_id, frame, idle_total = idle_state(irony)
     starts = sample_starts(idle_total, args)
     if frame < idle_total:
         irony.call("advance_simulation", {"frames": idle_total - frame})
-    stepped = 0
-    while True:
+    if not step_to_idle_start(irony, idle_id, skip_other_animations=True):
+        print(f"  idle animation {idle_id} does not come back, crouching and standing up to restart it.")
         irony.call("take_snapshot", {"slot": SLOTS[0]})
-        irony.call("advance_simulation", {"frames": 1})
-        current_id, frame, current_total = idle_state(irony)
-        if current_id == idle_id and frame == 1:
-            break
-        stepped += 1
-        if stepped > MAX_IDLE_SEARCH:
-            raise ToolError(f"Idle animation {idle_id} did not start again within {MAX_IDLE_SEARCH} frames.")
-        if current_id != idle_id and current_total - frame > 1:
-            # Inside another animation: skip to its last frame, then keep stepping one frame at a time.
-            irony.call("advance_simulation", {"frames": current_total - frame - 1})
+        irony.call("clear_tai_sequence")
+        irony.call("edit_tai_sequence", {"rows": [{"player_1": "d"}] * CROUCH_FRAMES})
+        irony.call(
+            "play_tai",
+            {
+                "enable_player_1": True,
+                "enable_player_2": False,
+                "range": "sequence",
+                "repeat": False,
+                "fast_simulation": True,
+                "restore_slot": SLOTS[0],
+                "recording_mode": "clear_and_record",
+                "wait": True,
+            },
+        )
+        irony.call("go_live")  # Playing with recording shows the recording, but stepping needs the live game.
+        if not step_to_idle_start(irony, idle_id, skip_other_animations=False):
+            raise ToolError(f"Idle animation {idle_id} did not start again after standing up.")
+    frame = 1
     # Now on idle frame 1. The other samples start later in this same cycle of the idle animation.
     for slot, start in zip(SLOTS[1:], starts[1:]):
         target = start - 1  # A run's first recorded frame is one frame after its snapshot.
