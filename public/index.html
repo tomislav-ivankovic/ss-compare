@@ -4,574 +4,1395 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SS Compare</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='5' cy='8' r='4' fill='%235fb3ff'/%3E%3Ccircle cx='11' cy='8' r='4' fill='%23ff7a59' fill-opacity='.8'/%3E%3C/svg%3E">
 <style>
-.suggestion.active{background:#263445}
-.suggestion.active strong{color:#fff}
-:root{--bg:#11151b;--panel:#1a2029;--panel2:#222a35;--text:#e8edf3;--muted:#9ba7b5;--accent:#5fb3ff;--border:#303a48}
+:root{
+  --bg:#11151b;--panel:#1a2029;--panel2:#222a35;--text:#e8edf3;--muted:#9ba7b5;--accent:#5fb3ff;
+  --border:#303a48;--danger:#ff6b6b;--warn:#f2c14e;--sidebar:420px;
+}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:14px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-button,input{font:inherit}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
-#app{display:grid;grid-template-columns:360px 1fr;height:100%}
-#sidebar{background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;min-width:0}
-header{padding:14px 16px;border-bottom:1px solid var(--border)}
-h1{font-size:20px;margin:0 0 2px}
-.sub{color:var(--muted);font-size:12px}
-#searchWrap{padding:12px;border-bottom:1px solid var(--border);position:relative}
-#search{width:100%;padding:9px 10px;background:#10151c;color:var(--text);border:1px solid var(--border);border-radius:6px;outline:none}
-#search:focus{border-color:var(--accent)}
-#suggestions{position:absolute;z-index:20;left:12px;right:12px;top:58px;background:#10151c;border:1px solid var(--border);border-radius:6px;max-height:300px;overflow:auto;box-shadow:0 10px 30px #0008}
-.suggestion{padding:8px 10px;border-bottom:1px solid #252d38;cursor:pointer}
-.suggestion:hover{background:#202936}
-.suggestion small{display:block;color:var(--muted);margin-top:2px}
-#moves{padding:10px;overflow:auto;flex:1}
-.empty{color:var(--muted);padding:14px 4px;text-align:center}
-.move{background:var(--panel2);border:1px solid var(--border);border-radius:7px;padding:9px;margin-bottom:8px}
-.moveTop{display:flex;align-items:center;gap:8px}
-.swatch{width:26px;height:26px;border:0;padding:0;background:none}
-.moveTitle{flex:1;min-width:0}
-.moveTitle strong,.moveTitle span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.moveTitle span{font-size:11px;color:var(--muted)}
-.remove{background:none;border:0;color:#9ba7b5;font-size:20px;padding:0 3px}
-.moveControls{display:flex;gap:12px;margin-top:8px;color:#c3ccd7;font-size:12px}
-.moveControls label{display:flex;align-items:center;gap:5px}
-#controls{padding:12px;border-top:1px solid var(--border)}
-.controlRow{display:flex;align-items:center;gap:10px;margin:8px 0}
-.controlRow label{min-width:90px;color:#c3ccd7}
-#frame{flex:1;min-width:0}
-#frameNum{width:58px;text-align:right;color:#c3ccd7}
-input[type=range]{flex:1}
-#canvas{position:relative;height:100%;background:#0b0e12}
-#viewport{position:absolute;inset:0}
-#overlay{position:absolute;left:12px;top:12px;right:12px;pointer-events:none}
-#status{display:inline-block;background:#111820d9;border:1px solid var(--border);border-radius:6px;padding:6px 8px;color:var(--muted)}
-#legend{position:absolute;right:12px;top:12px;width:min(390px,38vw);max-height:70vh;overflow:auto;pointer-events:auto}
-.legendItem{background:#111820e8;border:1px solid var(--border);border-radius:7px;margin-bottom:7px;padding:8px}
-.legendHead{display:flex;align-items:center;gap:7px;margin-bottom:5px}
-.legendDot{width:10px;height:10px;border-radius:50%;display:inline-block}
-.legendName{font-weight:650;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.legendVals{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
-.legendVal{background:#1b222c;padding:4px 5px;border-radius:4px}
-.legendVal b{display:block;color:#8f9baa;font-size:10px;font-weight:500}
-.legendVal span{display:block;margin-top:1px}
-.help{font-size:11px;color:var(--muted);margin-top:8px}
-#error{display:none;position:absolute;inset:auto 12px 12px 12px;background:#351b20;border:1px solid #71333d;color:#ffdce1;padding:10px;border-radius:7px;z-index:30;white-space:pre-wrap}
-@media(max-width:800px){
-#app{grid-template-columns:290px 1fr}
-#legend{width:45vw}
+#app{display:grid;grid-template-columns:var(--sidebar) 1fr;height:100vh}
+#side{display:flex;flex-direction:column;min-height:0;background:var(--panel);border-right:1px solid var(--border)}
+header{padding:12px 16px;border-bottom:1px solid var(--border)}
+header h1{margin:0;font-size:20px}
+header p{margin:2px 0 0;color:var(--muted);font-size:12px}
+.section{padding:10px 16px;border-bottom:1px solid var(--border)}
+#rowsWrap{flex:1;overflow:auto;min-height:80px}
+#rows{display:flex;flex-direction:column;gap:6px}
+/* Every control in a row is --control tall, and the two field lines and the 2x2 tool grid share the same rows. */
+.row{--control:28px;--gap:4px;display:grid;grid-template-columns:var(--control) minmax(0,1fr) auto;gap:var(--gap) 6px;align-items:start;background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:6px}
+.row.missing{opacity:.6;border-style:dashed}
+.row.hidden .fields{opacity:.45}
+.row input[type=color]{width:var(--control);height:var(--control);padding:0;border:0;border-radius:6px;background:none;cursor:pointer}
+.row input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+.row input[type=color]::-webkit-color-swatch{border:1px solid var(--border);border-radius:6px}
+.row input[type=color]::-moz-color-swatch{border:1px solid var(--border);border-radius:6px}
+.fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-rows:auto;gap:var(--gap)}
+.fields .wide{display:contents}
+.row select,.row .comboButton{height:var(--control);box-sizing:border-box;padding-top:0;padding-bottom:0}
+select{width:100%;min-width:0;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:4px 6px}
+select:disabled{opacity:.7}
+.comboButton{width:100%;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:4px;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:4px 6px;text-align:left;cursor:default}
+.comboButton span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.comboButton svg{flex:none;opacity:.8}
+.comboButton:focus-visible,.comboButton.open{outline:none;border-color:var(--accent)}
+.comboPopup{position:fixed;z-index:20;background:var(--panel2);border:1px solid var(--border);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.45);display:flex;flex-direction:column;overflow:hidden}
+.comboPopup input{margin:6px;background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:5px 7px;color:var(--text);outline:none}
+.comboPopup input:focus{border-color:var(--accent)}
+.comboList{overflow:auto;padding-bottom:4px}
+.comboItem{padding:5px 9px;cursor:pointer;white-space:nowrap}
+.comboItem.selected{color:var(--accent)}
+.comboItem.active{background:#263445}
+.comboItem.disabled{color:var(--muted);cursor:default}
+.comboEmpty{padding:5px 9px;color:var(--muted)}
+.status{grid-column:1 / -1;font-size:12px;color:var(--warn)}
+.status.error{color:var(--danger)}
+.tools{display:grid;grid-template-columns:var(--control) var(--control);grid-auto-rows:var(--control);gap:var(--gap)}
+.tools button,.tools label{width:var(--control);height:var(--control);box-sizing:border-box;display:flex;align-items:center;justify-content:center;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:0;font-size:13px}
+.tools label{cursor:pointer;user-select:none}
+.tools label input{display:none}
+.tools label{color:var(--muted)}
+.tools label:has(input:checked){background:#263445;border-color:var(--accent);color:#fff}
+.tools button:hover,.tools label:hover{border-color:var(--accent)}
+.addbar{display:flex;align-items:center;gap:8px;margin-top:8px}
+.btn{background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:5px 10px}
+.btn:hover{border-color:var(--accent)}
+#search{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:7px 9px;color:var(--text)}
+.searchWrap{position:relative}
+#suggestions{position:absolute;left:0;right:0;top:100%;z-index:5;margin-top:2px;background:var(--panel2);border:1px solid var(--border);border-radius:6px;max-height:320px;overflow:auto;display:none}
+.suggestion{padding:6px 9px;cursor:pointer;color:var(--muted)}
+.suggestion strong{color:var(--text);font-weight:600}
+.suggestion.active,.suggestion:hover{background:#263445}
+.hint{color:var(--muted);font-size:12px}
+.controls{display:grid;grid-template-columns:62px 1fr auto;gap:6px 8px;align-items:center}
+.controls input[type=range]{width:100%}
+.controls input[type=range]:disabled{opacity:.35}
+#cancelFrameName.disabled,#cancelFrameLabel.disabled{color:var(--muted);opacity:.6}
+.segmented{display:flex;gap:0}
+.segmented .btn{flex:1;border-radius:0;margin-left:-1px;padding:4px 6px}
+.segmented .btn:first-child{border-radius:6px 0 0 6px;margin-left:0}
+.segmented .btn:last-child{border-radius:0 6px 6px 0}
+.segmented .btn.active{background:#263445;border-color:var(--accent);color:#fff;position:relative;z-index:1}
+#measure.active{background:#263445;border-color:var(--accent);color:#fff}
+.btn:disabled{opacity:.45;pointer-events:none}
+#view.measuring #canvas{cursor:crosshair}
+#measureLabel{position:absolute;transform:translate(-50%,-130%);background:rgba(17,21,27,.9);border:1px solid var(--accent);border-radius:6px;padding:3px 7px;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none;display:none}
+#measureLabel small{display:block;color:var(--muted);font-size:11px}
+.toggles{display:flex;flex-wrap:wrap;gap:4px 12px}
+.toggles label{display:flex;gap:5px;align-items:center;cursor:pointer}
+#frameLabel,#cancelFrameLabel{font-variant-numeric:tabular-nums;min-width:56px;text-align:right}
+#view{position:relative;min-width:0;min-height:0}
+#canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#legend{position:absolute;top:12px;left:12px;max-width:calc(100% - 24px);background:rgba(17,21,27,.86);border:1px solid var(--border);border-radius:8px;padding:6px 8px;font-size:12px;overflow:auto;max-height:calc(100% - 24px)}
+#legend table{border-collapse:collapse;font-variant-numeric:tabular-nums}
+#legend th{color:var(--muted);font-weight:500;text-align:left;padding:2px 8px 2px 0;white-space:nowrap}
+#legend td{padding:2px 8px 2px 0;white-space:nowrap}
+#legend .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+#legend .flag{color:var(--warn)}
+#legend:empty{display:none}
+#message{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);pointer-events:none;text-align:center;padding:16px}
+#footer{padding:6px 16px;color:var(--muted);font-size:11px}
+@media (max-width:820px){
+  #legend .wide-only{display:none}
+  #legend{font-size:11px;padding:5px 6px}
+  #legend th,#legend td{padding:2px 6px 2px 0}
+  #app{grid-template-columns:1fr;grid-template-rows:55vh auto;height:auto;min-height:100vh}
+  #view{grid-row:1;height:55vh}
+  #side{grid-row:2;border-right:0;border-top:1px solid var(--border)}
+  #rowsWrap{overflow:visible}
 }
 </style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}
+</script>
 </head>
 <body>
 <div id="app">
-  <aside id="sidebar">
-    <header><h1>SS Compare</h1><div class="sub">Sidestep / sidewalk movement comparison</div></header>
-    <div id="searchWrap">
-      <input id="search" autocomplete="off" placeholder="Search game, character, move…">
-      <div id="suggestions" hidden></div>
+  <aside id="side">
+    <header>
+      <h1>SS Compare</h1>
+      <p>Sidestep, sidewalk and b/db cancel comparison for Tekken 7 and Tekken 8</p>
+    </header>
+    <div class="section">
+      <div class="searchWrap">
+        <input id="search" type="search" placeholder="Quick add: type game, character, move…" autocomplete="off" spellcheck="false">
+        <div id="suggestions" role="listbox"></div>
+      </div>
     </div>
-    <div id="moves"><div class="empty">Search and select moves to compare.</div></div>
-    <div id="controls">
-      <div class="controlRow"><label for="frame">Frame</label><input id="frame" type="range" min="0" max="0" value="0"><output id="frameNum">0</output></div>
-      <div class="controlRow">
-        <label>Display</label>
-        <label><input id="showHurt" type="checkbox" checked> Hurt Cylinders</label>
+    <div class="section" id="rowsWrap">
+      <div id="rows"></div>
+      <div class="addbar">
+        <button class="btn" id="add" title="Add a row (copies the last one)">+ Add</button>
+        <span class="hint" id="addHint">Add a row, then change one part of it.</span>
       </div>
-      <div class="controlRow">
-        <label></label>
-        <label><input id="showSkeleton" type="checkbox" checked> Skeleton</label>
-      </div>
-      <div class="controlRow">
-        <label></label>
-        <label><input id="showRotation" type="checkbox" checked> Look Direction</label>
-      </div>
-      <div class="help">Mouse: orbit · wheel: zoom · right-drag: pan · R: reset camera</div>
     </div>
+    <div class="section controls">
+      <span>Frame</span>
+      <input id="frame" type="range" min="0" max="0" value="0">
+      <span id="frameLabel">0</span>
+      <span id="cancelFrameName" title="The move frame the cancel input is pressed on, for every row with a cancel">Cancel</span>
+      <input id="cancelFrame" type="range" min="1" max="1" value="10" disabled>
+      <span id="cancelFrameLabel">–</span>
+      <span></span>
+      <div style="display:flex;gap:6px">
+        <button class="btn" id="prev" title="Previous frame (←)">◀</button>
+        <button class="btn" id="play" title="Play / pause (space)">▶ Play</button>
+        <button class="btn" id="next" title="Next frame (→)">▶</button>
+      </div>
+      <span></span>
+      <span>View</span>
+      <div id="views" class="segmented">
+        <button class="btn" data-view="perspective">3D</button>
+        <button class="btn" data-view="top">Top</button>
+        <button class="btn" data-view="front">Front</button>
+        <button class="btn" data-view="side">Side</button>
+      </div>
+      <span></span>
+      <span>Measure</span>
+      <div style="display:flex;gap:6px">
+        <button class="btn" id="measure" title="Measure a distance: click two points (M)">Measure</button>
+        <button class="btn" id="measureClear" title="Remove the measurement (Esc)" disabled>Clear</button>
+      </div>
+      <span></span>
+      <span>Display</span>
+      <div class="toggles">
+        <label><input type="checkbox" id="showCylinders" checked> Hurt cylinders</label>
+        <label><input type="checkbox" id="showSkeleton" checked> Skeleton</label>
+        <label><input type="checkbox" id="showError" checked> 3σ error</label>
+        <label><input type="checkbox" id="showRotation" checked> Rotation</label>
+      </div>
+      <span></span>
+    </div>
+    <div id="footer">Drag: orbit (3D) or pan · right-drag: pan · wheel: zoom · R: reset camera · 1–4: view · M: measure · ←/→: frame · [/]: cancel frame · space: play. Data recorded with <a href="https://github.com/tomislav-ivankovic/Irony" style="color:var(--accent)">Irony</a>. Source on <a href="https://github.com/tomislav-ivankovic/ss-compare" style="color:var(--accent)">GitHub</a>.</div>
   </aside>
-  <main id="canvas">
-    <div id="viewport"></div>
-    <div id="overlay"><div id="status">No moves selected</div></div>
+  <main id="view">
+    <canvas id="canvas"></canvas>
     <div id="legend"></div>
-    <div id="error"></div>
+    <div id="measureLabel"></div>
+    <div id="message">Loading catalog…</div>
   </main>
 </div>
-
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-"use strict";
 
-const HURT_KEYS = [
-  "left_ankle","right_ankle","left_hand","right_hand","left_knee","right_knee",
-  "left_elbow","right_elbow","head","left_shoulder","right_shoulder","upper_torso",
-  "left_pelvis","right_pelvis"
-];
-const COLLISION_KEYS = [
-  "neck","left_elbow","right_elbow","lower_torso","left_knee","right_knee",
-  "left_ankle","right_ankle"
-];
+const MOVES = ["ssl", "ssr", "swl", "swr"];
+const MOVE_LABELS = { ssl: "SSL", ssr: "SSR", swl: "SWL", swr: "SWR" };
+const CANCELS = ["none", "b", "db"];
+const CANCEL_LABELS = { none: "No cancel", b: "b cancel", db: "db cancel" };
+const GAME_LABELS = { t7: "T7", t8: "T8" };
+const PALETTE = ["#5fb3ff", "#ff7a59", "#7ddc6f", "#d78bff", "#f2c14e", "#4fd6c8", "#ff6fa8", "#c0c8d4"];
+const CYLINDER_POINTS = ["head", "upper_torso", "left_shoulder", "right_shoulder", "left_elbow", "right_elbow", "left_hand", "right_hand", "left_pelvis", "right_pelvis", "left_knee", "right_knee", "left_ankle", "right_ankle"];
+const COLLIDER_POINTS = ["neck", "lower_torso"];
 const BONES = [
-  ["head","neck"],["neck","upper_torso"],["upper_torso","left_shoulder"],
-  ["upper_torso","right_shoulder"],["left_shoulder","left_elbow"],
-  ["right_shoulder","right_elbow"],["left_elbow","left_hand"],
-  ["right_elbow","right_hand"],["upper_torso","lower_torso"],
-  ["lower_torso","left_pelvis"],["lower_torso","right_pelvis"],
-  ["left_pelvis","left_knee"],["right_pelvis","right_knee"],
-  ["left_knee","left_ankle"],["right_knee","right_ankle"]
+  ["head", "neck"], ["neck", "upper_torso"], ["upper_torso", "left_shoulder"], ["upper_torso", "right_shoulder"],
+  ["left_shoulder", "left_elbow"], ["right_shoulder", "right_elbow"], ["left_elbow", "left_hand"], ["right_elbow", "right_hand"],
+  ["upper_torso", "lower_torso"], ["lower_torso", "left_pelvis"], ["lower_torso", "right_pelvis"],
+  ["left_pelvis", "left_knee"], ["right_pelvis", "right_knee"], ["left_knee", "left_ankle"], ["right_knee", "right_ankle"],
 ];
-const COLORS = ["#ff5c5c","#58a6ff","#55d98b","#d58bff","#ffb84d","#4dd8e8","#ff77c8","#b5e36c"];
+const POINTS = [...CYLINDER_POINTS, ...COLLIDER_POINTS];
+const ROTATION_LENGTH = 100;
+const BONE_RADIUS = 1.6;
+const JOINT_RADIUS = 2.6;
+const STORAGE_KEY = "ss-compare-rows-v4";
+const DEFAULT_CANCEL_FRAME = 10;
+// The move frame the cancel is pressed on, shared by every row with a cancel.
+let cancelFrame = DEFAULT_CANCEL_FRAME;
 
-const state = {
-  catalog: [], selected: [], frame: 0, showHurt: true, showSkeleton: true, showRotation: true,
-  scene: null, camera: null, renderer: null, controls: null, root: null, gridRoot: null,
-  suggestionIndex: -1
+const $ = (id) => document.getElementById(id);
+const els = {
+  rows: $("rows"), add: $("add"), search: $("search"), suggestions: $("suggestions"), frame: $("frame"),
+  frameLabel: $("frameLabel"), cancelFrame: $("cancelFrame"), cancelFrameLabel: $("cancelFrameLabel"), cancelFrameName: $("cancelFrameName"), play: $("play"), prev: $("prev"), next: $("next"), legend: $("legend"),
+  message: $("message"), canvas: $("canvas"), measure: $("measure"), measureClear: $("measureClear"), measureLabel: $("measureLabel"), view: $("view"),
+  showCylinders: $("showCylinders"), showSkeleton: $("showSkeleton"), showError: $("showError"), showRotation: $("showRotation"),
 };
 
-const $ = id => document.getElementById(id);
-const search = $("search"), suggestions = $("suggestions"), movesEl = $("moves");
-const frameSlider = $("frame"), frameNum = $("frameNum"), legend = $("legend"), status = $("status"), errorEl = $("error");
+// ---------- Catalog ----------
+let catalog = [];
+const byKey = new Map();
+const games = new Map(); // game -> Map(version -> Set(character))
+const entryKey = (game, version, character, move) => `${game}|${version}|${character}|${move}`;
 
-function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-function setError(msg){ errorEl.style.display="block"; errorEl.textContent=msg; }
-function clearError(){ errorEl.style.display="none"; }
+function indexCatalog() {
+  for (const e of catalog) {
+    byKey.set(entryKey(e.game, e.game_version, e.character_name, e.move), e);
+    if (!games.has(e.game)) games.set(e.game, new Map());
+    const versions = games.get(e.game);
+    if (!versions.has(e.game_version)) versions.set(e.game_version, new Set());
+    versions.get(e.game_version).add(e.character_name);
+  }
+}
+const gameList = () => [...games.keys()].sort();
+const versionList = (game) => [...(games.get(game)?.keys() ?? [])].sort(compareVersions).reverse();
+const characterList = (game, version) => [...(games.get(game)?.get(version) ?? [])].sort((a, b) => a.localeCompare(b));
+function compareVersions(a, b) {
+  const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d) return d;
+  }
+  return 0;
+}
 
-function ueToThree(p){
-  // Unreal Engine: X forward, Y right, Z up.
-  // Three.js: X right, Y up, Z toward viewer. This mapping preserves orientation:
-  // UE (X,Y,Z) -> Three (X,Z,-Y).
-  return new THREE.Vector3(Number(p[0])||0, Number(p[2])||0, -(Number(p[1])||0));
+// ---------- Data loading + delta decoding ----------
+const dataCache = new Map();
+// Data format 3 (see README.md): numbers are integers in 0.1 units (positions, sizes) and 0.001 radians (rotation).
+// A frame after the first holds only the keys that changed. Its p holds the change of each number since the previous
+// frame, every other key the new value.
+const POSITION_SCALE = 10, ROTATION_SCALE = 1000;
+function applyDelta(previous, change) {
+  const result = { ...previous };
+  for (const [key, value] of Object.entries(change)) {
+    result[key] = key === "p" ? previous.p.map((x, i) => x + value[i]) : value;
+  }
+  return result;
 }
-function transformPoint(p, mirror){
-  const v=ueToThree(p);
-  if(!mirror) v.z=-v.z; // mirror UE Y, represented by Three -Z.
-  return v;
+function decodeFrames(changes, start) {
+  const frames = [];
+  let previous = start;
+  for (const change of changes) {
+    previous = previous ? applyDelta(previous, change) : change;
+    frames.push(previous);
+  }
+  return frames;
 }
-function mirrorRotation(rad, mirror){ return mirror ? rad : -rad; }
-
-function vecFromPart(frame, name, mirror){
-  if(frame.hurt_cylinders && frame.hurt_cylinders[name]) return transformPoint(frame.hurt_cylinders[name].center, mirror);
-  if(frame.collision_spheres && frame.collision_spheres[name]) return transformPoint(frame.collision_spheres[name].center, mirror);
-  return null;
-}
-function rawPart(frame, name){
-  if(frame.hurt_cylinders && frame.hurt_cylinders[name]) return frame.hurt_cylinders[name];
-  if(frame.collision_spheres && frame.collision_spheres[name]) return frame.collision_spheres[name];
-  return null;
-}
-function mean(arr){
-  if(!arr.length) return 0;
-  return arr.reduce((a,b)=>a+b,0)/arr.length;
-}
-function std(arr){
-  if(arr.length<2) return 0;
-  const m=mean(arr); return Math.sqrt(mean(arr.map(x=>(x-m)*(x-m))));
-}
-function circularMean(angles){
-  if(!angles.length) return 0;
-  let sx=0,sy=0; for(const a of angles){sx+=Math.cos(a);sy+=Math.sin(a);}
-  return Math.atan2(sy,sx);
-}
-function consensus(values){
-  if(!values.length) return "?";
-  return values.every(v=>v===values[0]) ? String(values[0]) : "?";
-}
-function sampleCount(move){return move.data.frames.length;}
-function frameAt(move, i){
-  const n=sampleCount(move);
-  if(!n) return null;
-  const idx=Math.min(i, move.data.frames[0].length-1);
-  return move.data.frames.map(s=>s[idx]).filter(Boolean);
-}
-function loadCatalog(){
-  return fetch("./catalog.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error("Could not load catalog.json");return r.json()});
-}
-async function loadMove(item){
-  const existing=state.selected.find(x=>x.catalog===item);
-  if(existing) return;
-  const r=await fetch("./data/"+encodeURIComponent(item.file_name),{cache:"no-store"});
-  if(!r.ok) throw Error("Could not load data/"+item.file_name);
-  const data=await r.json();
-  state.selected.push({
-    catalog:item,
-    data,
-    color:COLORS[state.selected.length%COLORS.length],
-    mirror:false,
-    visible:true
+function unpackFrame(frame, names) {
+  // Into the form the drawing code uses: named points [x, y, z, sigma], cylinder sizes [radius, half_height] and how
+  // far each hurt cylinder's center is above its point.
+  const pts = {}, sz = {}, oz = {};
+  names.forEach((name, i) => {
+    pts[name] = frame.p.slice(4 * i, 4 * i + 4).map((x) => x / POSITION_SCALE);
+    sz[name] = frame.s.slice(2 * i, 2 * i + 2).map((x) => x / POSITION_SCALE);
+    oz[name] = frame.o[i] / POSITION_SCALE;
   });
-  renderMoveList(); updateFrameRange(); updateScene(); updateLegend();
+  const { p, s, o, ...rest } = frame;
+  return { ...rest, rot: frame.rot / ROTATION_SCALE, pts, sz, oz };
 }
-function removeMove(index){state.selected.splice(index,1);renderMoveList();updateFrameRange();updateScene();updateLegend();}
-function renderMoveList(){
-  if(!state.selected.length){movesEl.innerHTML='<div class="empty">Search and select moves to compare.</div>';return;}
-  movesEl.innerHTML=state.selected.map((m,i)=>`
-    <div class="move">
-      <div class="moveTop">
-        <input class="swatch" type="color" value="${m.color}" data-color="${i}" title="Move color">
-        <div class="moveTitle"><strong>${esc(m.data.game.toUpperCase())} — ${esc(m.data.character_name)} — ${esc(m.data.move)}</strong><span>${esc(m.data.game)} ${esc(m.data.game_version)}</span></div>
-        <button class="remove" data-remove="${i}" title="Remove">×</button>
-      </div>
-      <div class="moveControls">
-        <label>
-          <input type="checkbox" data-visible="${i}" ${m.visible ? "checked" : ""}>
-          Visible
-        </label>
-        <label>
-          <input type="checkbox" data-mirror="${i}" ${m.mirror ? "checked" : ""}>
-          Mirror
-        </label>
-        <span>${m.data.frames[0]?.length||0} frames · ${m.data.frames.length} samples</span>
-      </div>
-    </div>`).join("");
-  movesEl.querySelectorAll("[data-color]").forEach(el=>el.oninput=e=>{state.selected[+e.target.dataset.color].color=e.target.value;updateScene();updateLegend();});
-  movesEl.querySelectorAll("[data-visible]").forEach(el=>{el.onchange=e=>{state.selected[+e.target.dataset.visible].visible=e.target.checked;updateScene();};});
-  movesEl.querySelectorAll("[data-mirror]").forEach(el=>el.onchange=e=>{state.selected[+e.target.dataset.mirror].mirror=e.target.checked;updateScene();updateLegend();});
-  movesEl.querySelectorAll("[data-remove]").forEach(el=>el.onclick=()=>removeMove(+el.dataset.remove));
-}
-function updateFrameRange(){
-  const max=Math.max(0,...state.selected.map(m=>Math.max(0,(m.data.frames[0]?.length||1)-1)));
-  frameSlider.max=max; state.frame=Math.min(state.frame,max); frameSlider.value=state.frame; frameNum.textContent=state.frame;
-  status.textContent=state.selected.length ? `${state.selected.length} move${state.selected.length===1?"":"s"} · frame ${state.frame}` : "No moves selected";
-}
-function sameFrameValues(frames,key){
-  const vals=frames.map(f=>f?.[key]);
-  return consensus(vals);
-}
-
-function createScene(){
-  state.scene=new THREE.Scene();
-  state.scene.background=new THREE.Color(0x0b0e12);
-  state.camera=new THREE.PerspectiveCamera(50,1,0.1,100000);
-  state.camera.position.set(500,400,700);
-  state.renderer=new THREE.WebGLRenderer({antialias:true});
-  state.renderer.setPixelRatio(Math.min(devicePixelRatio,2));
-  state.renderer.setSize($("viewport").clientWidth,$("viewport").clientHeight);
-  $("viewport").appendChild(state.renderer.domElement);
-  state.controls=new OrbitControls(state.camera,state.renderer.domElement);
-  state.controls.enableDamping=true;
-  state.controls.target.set(0,80,0);
-  state.controls.update();
-
-  const hemi=new THREE.HemisphereLight(0xffffff,0x405060,1.6); state.scene.add(hemi);
-  const dir=new THREE.DirectionalLight(0xffffff,1.8); dir.position.set(300,500,300); state.scene.add(dir);
-
-  state.gridRoot=new THREE.Group();
-  // Z=0 in UE => Y=0 in Three: ground grid.
-  const ground=new THREE.GridHelper(2000,40,0x45515f,0x252d38);
-  state.gridRoot.add(ground);
-  // Y=0 in UE => Three Z=0: vertical X/Y grid.
-  const wall=new THREE.GridHelper(2000,40,0x45515f,0x252d38);
-  wall.rotation.x=Math.PI/2;
-  state.gridRoot.add(wall);
-  state.scene.add(state.gridRoot);
-
-  state.root=new THREE.Group(); state.scene.add(state.root);
-  resize();
-  animate();
-}
-function clearRoot(){while(state.root.children.length)state.root.remove(state.root.children[0]);}
-
-function material(color,opacity=1){return new THREE.MeshBasicMaterial({color,transparent:opacity<1,opacity,depthWrite:opacity>=1});}
-function cylinderBetween(a,b,r,mat){
-  const d=new THREE.Vector3().subVectors(b,a), len=d.length();
-  if(len<1e-6)return null;
-  const mid=new THREE.Vector3().addVectors(a,b).multiplyScalar(.5);
-  const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,10,1),mat);
-  mesh.position.copy(mid);
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());
-  return mesh;
-}
-function lineBetween(a,b,color,opacity=1){
-  const geo=new THREE.BufferGeometry().setFromPoints([a,b]);
-  return new THREE.Line(geo,new THREE.LineBasicMaterial({color,transparent:opacity<1,opacity}));
-}
-function averageVector(vs){return vs.length?vs.reduce((a,v)=>a.add(v.clone()),new THREE.Vector3()).multiplyScalar(1/vs.length):null;}
-
-function buildMoveVisual(move){
-  const group=new THREE.Group(), color=new THREE.Color(move.color);
-  const frames=frameAt(move,state.frame);
-  if(!frames.length)return group;
-  const parts={};
-  for(const name of [...HURT_KEYS,...COLLISION_KEYS]){
-    const vals=frames.map(f=>vecFromPart(f,name,move.mirror)).filter(Boolean);
-    if(vals.length) parts[name]={avg:averageVector(vals),sd:new THREE.Vector3(std(vals.map(v=>v.x)),std(vals.map(v=>v.y)),std(vals.map(v=>v.z)))};
+function decode(file) {
+  if (file.format_version !== 4) throw new Error(`unsupported data format ${file.format_version}`);
+  const packed = decodeFrames(file.frames, null);
+  const unpack = (frames) => frames.map((f) => unpackFrame(f, file.points));
+  const frames = unpack(packed);
+  const cancels = {};
+  for (const [cancel, entries] of Object.entries(file.cancels ?? {})) {
+    // Each window continues the move from its cancel frame k.
+    cancels[cancel] = new Map(entries.map((entry) => [entry.frame, unpack(decodeFrames(entry.frames, packed[entry.frame]))]));
   }
-  const lower=parts.lower_torso?.avg;
-  const centroid=lower?new THREE.Vector3(lower.x,0,lower.z):new THREE.Vector3();
-
-  if(state.showHurt){
-    for(const name of HURT_KEYS){
-      const vals=frames.map(f=>rawPart(f,name)).filter(Boolean);
-      if(!vals.length)continue;
-      const centers=vals.map(v=>transformPoint(v.center,move.mirror));
-      const c=averageVector(centers);
-      const radius=mean(vals.map(v=>Number(v.radius)||0));
-      const hh=mean(vals.map(v=>Number(v.half_height)||0));
-      const geo=new THREE.CylinderGeometry(radius,radius,hh*2,18,1);
-      const mesh=new THREE.Mesh(geo,material(color,.28));
-      mesh.position.copy(c);
-      group.add(mesh);
-    }
-  }
-
-  if(state.showSkeleton){
-    for(const [a,b] of BONES){
-      const pa=parts[a]?.avg,pb=parts[b]?.avg;
-      if(!pa||!pb)continue;
-      group.add(lineBetween(pa,pb,color,.95));
-      // Error thickness = 3 standard deviations. Use endpoint positional uncertainty.
-      const sa=parts[a]?.sd,sb=parts[b]?.sd;
-      const ea=sa?Math.max(sa.x,sa.y,sa.z):0, eb=sb?Math.max(sb.x,sb.y,sb.z):0;
-      const err=Math.max(0,3*Math.max(ea,eb));
-      if(err>0.01){
-        const emat=material(color,.20);
-        const tube=cylinderBetween(pa,pb,err,emat);
-        if(tube)group.add(tube);
-      }
-    }
-  }
-
-  if(state.showRotation){
-    const rotations=frames.map(f=>typeof f.rotation==="number"?mirrorRotation(f.rotation,move.mirror):null).filter(v=>v!==null);
-    const rot=circularMean(rotations);
-    const end=centroid.clone().add(new THREE.Vector3(Math.cos(rot)*100,0,-Math.sin(rot)*100));
-    group.add(lineBetween(centroid,end,color,.95));
-    const tip=new THREE.Mesh(new THREE.ConeGeometry(7,18,10),material(color,.95));
-    tip.position.copy(end);
-    tip.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),end.clone().sub(centroid).normalize());
-    group.add(tip);
-  }
-  return group;
+  return { ...file, frames, cancels, length: frames.length };
 }
-function updateScene(){
-  if(!state.root)return;
-  clearRoot();
-  state.selected.forEach(m=>{
-    if(!m.visible) return;
-    state.root.add(buildMoveVisual(m));
+function loadData(entry) {
+  if (!dataCache.has(entry.file_name)) {
+    const promise = fetch(`data/${entry.file_name}`).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    }).then(decode);
+    promise.catch(() => dataCache.delete(entry.file_name));
+    dataCache.set(entry.file_name, promise);
+  }
+  return dataCache.get(entry.file_name);
+}
+
+// ---------- Rows (the comparison) ----------
+let rows = [];
+let nextRowId = 1;
+function makeRow(fields) {
+  return {
+    id: nextRowId++, game: fields.game, version: fields.version, character: fields.character, move: fields.move,
+    cancel: fields.cancel ?? "none", color: fields.color ?? nextColor(), mirror: !!fields.mirror,
+    visible: fields.visible ?? true, data: null, status: "", error: false, visual: null,
+  };
+}
+function nextColor() {
+  const used = new Set(rows.map((r) => r.color.toLowerCase()));
+  return PALETTE.find((c) => !used.has(c)) ?? PALETTE[rows.length % PALETTE.length];
+}
+const rowEntry = (row) => byKey.get(entryKey(row.game, row.version, row.character, row.move));
+
+function defaultRow() {
+  const game = gameList().includes("t8") ? "t8" : gameList()[0];
+  const version = versionList(game)[0];
+  const characters = characterList(game, version);
+  const character = characters.includes("JIN") ? "JIN" : characters[0];
+  return { game, version, character, move: "ssl", cancel: "none" };
+}
+
+function defaultRows() {
+  // The same move in both games: T7 Jin's SSL against T8 Jin's SSL.
+  const rows = ["t7", "t8"].filter((game) => gameList().includes(game)).map((game) => {
+    const version = versionList(game)[0];
+    const characters = characterList(game, version);
+    return { game, version, character: characters.includes("JIN") ? "JIN" : characters[0], move: "ssl", cancel: "none" };
   });
-}
-function angleForMove(move){
-  const frames=frameAt(move,state.frame);
-  const points=frames.map(f=>vecFromPart(f,"lower_torso",move.mirror)).filter(Boolean).map(v=>new THREE.Vector3(v.x,0,v.z));
-  if(!points.length)return "?";
-  const c=averageVector(points);
-  if(c.length()<1e-9)return "0.0°";
-  const base=new THREE.Vector3(-1,0,0), v=c.normalize();
-  return THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(base.dot(v),-1,1))).toFixed(1)+"°";
-}
-function updateLegend(){
-  legend.innerHTML=state.selected.map((m,i)=>{
-    const fs=frameAt(m,state.frame);
-    const f=fs[0]||{};
-    const aid=consensus(fs.map(x=>x?.animation_id));
-    const af=consensus(fs.map(x=>x?.animation_frame));
-    const inp=consensus(fs.map(x=>x?.input));
-    return `<div class="legendItem">
-      <div class="legendHead"><span class="legendDot" style="background:${m.color}"></span><span class="legendName">${esc(m.data.game.toUpperCase())} — ${esc(m.data.character_name)} — ${esc(m.data.move)}</span></div>
-      <div class="legendVals">
-        <div class="legendVal"><b>Animation ID</b><span>${esc(aid)}</span></div>
-        <div class="legendVal"><b>Animation Frame</b><span>${esc(af)}</span></div>
-        <div class="legendVal"><b>Input</b><span>${esc(inp)}</span></div>
-        <div class="legendVal"><b>Angle</b><span>${esc(angleForMove(m))}</span></div>
-      </div>
-    </div>`;
-  }).join("");
+  return rows.length ? rows : [defaultRow()];
 }
 
-function getSearchResults(){
-  const q=search.value.trim().toLowerCase();
-  if(!q)return [];
+function addRow(fields) {
+  const row = makeRow(fields);
+  rows.push(row);
+  renderRows();
+  refreshRow(row);
+  saveState();
+  return row;
+}
+function removeRow(row) {
+  rows = rows.filter((r) => r !== row);
+  if (row.visual) scene3d.remove(row.visual.group);
+  renderRows();
+  updateFrameRange();
+  redraw();
+  saveState();
+}
+function changeRow(row, part, value) {
+  row[part] = value;
+  if (part === "game") {
+    const versions = versionList(value);
+    if (!versions.includes(row.version)) row.version = versions[0];
+  }
+  renderRows();
+  refreshRow(row);
+  saveState();
+}
 
-  const words=q.split(/\s+/).filter(Boolean);
-
-  return state.catalog.map(item=>{
-    const text=[
-      item.game,
-      item.game_version,
-      item.character_name,
-      item.move,
-      String(item.character_id)
-    ].join(" ").toLowerCase();
-
-    let score=0;
-
-    for(const w of words){
-      if(text.includes(w)){
-        score+=10;
-      }else{
-        let j=0;
-        for(const ch of text){
-          if(ch===w[j])j++;
-        }
-        if(j===w.length){
-          score+=Math.max(1,5-w.length*.1);
-        }
-      }
+async function refreshRow(row) {
+  const entry = rowEntry(row);
+  row.data = null;
+  row.error = false;
+  if (!entry) {
+    row.status = `${row.character} has no ${MOVE_LABELS[row.move]} in ${GAME_LABELS[row.game] ?? row.game} ${row.version}.`;
+    if (!characterList(row.game, row.version).includes(row.character)) {
+      row.status = `${row.character} is not in ${GAME_LABELS[row.game] ?? row.game} ${row.version}.`;
     }
-
-    return {item,score};
-  })
-  .filter(x=>x.score>0)
-  .sort((a,b)=>b.score-a.score)
-  .slice(0,30);
-}
-
-function renderSuggestions(results){
-  // Always explicitly control the hidden state.
-  if(!results.length){
-    suggestions.innerHTML='<div class="suggestion">No matches</div>';
-    suggestions.hidden=false;
+    renderRowStatus(row);
+    updateFrameRange();
+    redraw();
     return;
   }
-
-  // Keep the selected index valid.
-  if(state.suggestionIndex >= results.length){
-    state.suggestionIndex=results.length-1;
+  if (row.cancel !== "none" && !entry.cancels?.includes(row.cancel)) {
+    row.status = `No ${CANCEL_LABELS[row.cancel]} data for this move.`;
+    renderRowStatus(row);
+    updateFrameRange();
+    redraw();
+    return;
   }
-
-  suggestions.innerHTML=results.map(({item},i)=>`
-    <div class="suggestion ${i===state.suggestionIndex ? "active" : ""}"
-         data-index="${i}"
-         data-file="${esc(item.file_name)}">
-      <strong>${esc(item.game.toUpperCase())} — ${esc(item.character_name)} — ${esc(item.move)}</strong>
-      <small>${esc(item.game)} ${esc(item.game_version)}</small>
-    </div>
-  `).join("");
-
-  // IMPORTANT: unhide after replacing the contents.
-  suggestions.hidden=false;
-
-  suggestions.querySelectorAll("[data-file]").forEach(el=>{
-    el.onclick=async()=>{
-      const item=state.catalog.find(
-        x=>x.file_name===el.dataset.file
-      );
-
-      await selectSuggestion(item);
-    };
-  });
-
-  scrollActiveSuggestionIntoView();
+  row.status = "Loading…";
+  renderRowStatus(row);
+  const requested = entry.file_name;
+  try {
+    const data = await loadData(entry);
+    if (rowEntry(row)?.file_name !== requested) return; // Changed while loading.
+    row.data = data;
+    row.status = "";
+  } catch (error) {
+    if (rowEntry(row)?.file_name !== requested) return;
+    row.status = `Failed to load ${requested}: ${error.message}`;
+    row.error = true;
+  }
+  renderRowStatus(row);
+  updateFrameRange();
+  redraw();
 }
 
-function scrollActiveSuggestionIntoView(){
-  const active=suggestions.querySelector(".suggestion.active");
+function option(value, label, selected, disabled = false) {
+  const o = document.createElement("option");
+  o.value = value;
+  o.textContent = label;
+  o.selected = selected;
+  o.disabled = disabled;
+  return o;
+}
+function select(title, options, onChange) {
+  const s = document.createElement("select");
+  s.title = title;
+  s.append(...options);
+  s.addEventListener("change", () => onChange(s.value));
+  return s;
+}
 
-  if(active){
-    active.scrollIntoView({
-      block:"nearest"
+// A select whose list has a search box. The search box only shows while the list is open.
+let openCombo = null;
+function closeCombo(focusButton = false) {
+  if (!openCombo) return;
+  const { popup, button } = openCombo;
+  openCombo = null;
+  popup.remove();
+  button.classList.remove("open");
+  button.setAttribute("aria-expanded", "false");
+  if (focusButton) button.focus();
+}
+const searchKey = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, "");
+function combo(title, items, onChange) {
+  // items: [{ value, label, selected, disabled }]
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "comboButton";
+  button.title = title;
+  button.setAttribute("aria-haspopup", "listbox");
+  button.setAttribute("aria-expanded", "false");
+  const current = items.find((item) => item.selected);
+  const text = document.createElement("span");
+  text.textContent = current?.label ?? "";
+  button.append(text);
+  button.insertAdjacentHTML("beforeend", '<svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>');
+
+  function open(query = "") {
+    closeCombo();
+    const popup = document.createElement("div");
+    popup.className = "comboPopup";
+    popup.setAttribute("role", "dialog");
+    const search = document.createElement("input");
+    search.type = "search";
+    search.placeholder = "Search…";
+    search.setAttribute("aria-label", `Search ${title.toLowerCase()}`);
+    search.value = query;
+    const list = document.createElement("div");
+    list.className = "comboList";
+    list.setAttribute("role", "listbox");
+    popup.append(search, list);
+    let shown = [];
+    let active = 0;
+    function setActive(index) {
+      active = index;
+      list.querySelectorAll(".comboItem").forEach((el, i) => el.classList.toggle("active", i === active));
+      list.children[active]?.scrollIntoView({ block: "nearest" });
+    }
+    function choose(item) {
+      if (!item || item.disabled) return;
+      closeCombo(true);
+      if (!item.selected) onChange(item.value);
+    }
+    function filter() {
+      const key = searchKey(search.value);
+      shown = items.filter((item) => searchKey(item.label).includes(key));
+      // Names that start with the search come first.
+      if (key) shown.sort((a, b) => searchKey(b.label).startsWith(key) - searchKey(a.label).startsWith(key));
+      list.replaceChildren(...shown.map((item, i) => {
+        const el = document.createElement("div");
+        el.className = `comboItem${item.selected ? " selected" : ""}${item.disabled ? " disabled" : ""}`;
+        el.setAttribute("role", "option");
+        el.textContent = item.label;
+        el.addEventListener("mousedown", (event) => event.preventDefault());
+        el.addEventListener("click", () => choose(item));
+        el.addEventListener("mousemove", () => { if (active !== i) setActive(i); });
+        return el;
+      }));
+      if (!shown.length) {
+        const empty = document.createElement("div");
+        empty.className = "comboEmpty";
+        empty.textContent = "No match";
+        list.append(empty);
+      }
+      const selectedIndex = key ? -1 : shown.findIndex((item) => item.selected);
+      const firstEnabled = shown.findIndex((item) => !item.disabled);
+      setActive(selectedIndex >= 0 ? selectedIndex : Math.max(firstEnabled, 0));
+    }
+    search.addEventListener("input", filter);
+    search.addEventListener("keydown", (event) => {
+      event.stopPropagation();
+      if (event.key === "ArrowDown") { event.preventDefault(); setActive(Math.min(shown.length - 1, active + 1)); }
+      else if (event.key === "ArrowUp") { event.preventDefault(); setActive(Math.max(0, active - 1)); }
+      else if (event.key === "Enter") { event.preventDefault(); choose(shown[active]); }
+      else if (event.key === "Escape") { event.preventDefault(); closeCombo(true); }
+      else if (event.key === "Tab") closeCombo();
     });
+    document.body.append(popup);
+    // Fixed position under the button (above it when there is no room below), so the sidebar cannot clip it.
+    // The side is picked once, scrolling only moves it along with the button.
+    const rect = button.getBoundingClientRect();
+    const below = window.innerHeight - rect.bottom - 8;
+    const above = rect.top - 8;
+    const downwards = below >= Math.min(340, above) || below >= 200;
+    popup.style.maxHeight = `${Math.min(340, Math.max(below, above))}px`;
+    function place() {
+      const r = button.getBoundingClientRect();
+      const width = Math.max(r.width, 200);
+      popup.style.width = `${width}px`;
+      popup.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - width - 4))}px`;
+      if (downwards) popup.style.top = `${r.bottom + 2}px`;
+      else popup.style.bottom = `${window.innerHeight - r.top + 2}px`;
+    }
+    place();
+    openCombo = { popup, button, place };
+    button.classList.add("open");
+    button.setAttribute("aria-expanded", "true");
+    filter();
+    search.focus();
   }
+  button.addEventListener("click", () => (openCombo?.button === button ? closeCombo(true) : open()));
+  button.addEventListener("keydown", (event) => {
+    if (["Enter", " ", "ArrowDown", "ArrowUp"].includes(event.key)) {
+      event.preventDefault();
+      event.stopPropagation();
+      open();
+    } else if (event.key.length === 1 && /\S/.test(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      // Typing on the closed box starts a search, like type-ahead in a select.
+      event.preventDefault();
+      event.stopPropagation();
+      open(event.key);
+    }
+  });
+  return button;
+}
+document.addEventListener("mousedown", (event) => {
+  if (openCombo && !openCombo.popup.contains(event.target) && !openCombo.button.contains(event.target)) closeCombo();
+});
+// Only width changes close it: on phones the on-screen keyboard changes the height when the search box gets focus.
+let comboWidth = window.innerWidth;
+window.addEventListener("resize", () => {
+  if (window.innerWidth !== comboWidth) closeCombo();
+  comboWidth = window.innerWidth;
+});
+document.addEventListener("scroll", (event) => { if (openCombo && !openCombo.popup.contains(event.target)) openCombo.place(); }, true);
+
+function renderRows() {
+  closeCombo();
+  els.rows.replaceChildren(...rows.map(renderRow));
+  els.add.textContent = rows.length ? "+ Add" : "+ Add row";
+}
+function renderRow(row) {
+  const div = document.createElement("div");
+  div.className = "row";
+  div.dataset.id = row.id;
+  const missing = !rowEntry(row);
+  div.classList.toggle("missing", missing);
+  div.classList.toggle("hidden", !row.visible);
+
+  const color = document.createElement("input");
+  color.type = "color";
+  color.value = row.color;
+  color.title = "Color";
+  color.addEventListener("input", () => { row.color = color.value; applyColor(row); redraw(); saveState(); });
+
+  const fields = document.createElement("div");
+  fields.className = "fields";
+  const versions = versionList(row.game);
+  const gameLabel = (g) => {
+    const list = versionList(g);
+    return list.length === 1 ? `${GAME_LABELS[g] ?? g} · ${list[0]}` : GAME_LABELS[g] ?? g;
+  };
+  const gameSelect = select("Game", gameList().map((g) => option(g, gameLabel(g), g === row.game)), (v) => changeRow(row, "game", v));
+  const characters = characterList(row.game, row.version);
+  const characterItems = characters.map((c) => ({ value: c, label: c, selected: c === row.character }));
+  if (!characters.includes(row.character)) {
+    characterItems.unshift({ value: row.character, label: `${row.character} (not in ${GAME_LABELS[row.game] ?? row.game})`, selected: true, disabled: true });
+  }
+  const characterSelect = combo("Character", characterItems, (v) => changeRow(row, "character", v));
+  const moveSelect = select("Move", MOVES.map((m) => option(m, MOVE_LABELS[m], m === row.move)), (v) => changeRow(row, "move", v));
+  const cancelSelect = select("Cancel", CANCELS.map((c) => option(c, CANCEL_LABELS[c], c === row.cancel)), (v) => changeRow(row, "cancel", v));
+  const wide = document.createElement("div");
+  wide.className = "wide";
+  wide.append(moveSelect, cancelSelect);
+  const status = document.createElement("div");
+  status.className = "status";
+  fields.append(gameSelect, characterSelect);
+  if (versions.length > 1) {
+    fields.append(versionSelectWrap(select("Game version", versions.map((v) => option(v, v, v === row.version)), (v) => changeRow(row, "version", v))));
+  }
+  fields.append(wide, status);
+
+  const tools = document.createElement("div");
+  tools.className = "tools";
+  tools.append(
+    visibilityButton(row, div),
+    button("remove", "Remove", () => removeRow(row)),
+    toggle("mirror", "Mirror on the Y axis (compare left and right moves)", row.mirror, (v) => { row.mirror = v; redraw(); saveState(); }),
+    button("copy", "Duplicate", () => addRow({ ...row, color: undefined })),
+  );
+  div.append(color, fields, tools);
+  queueMicrotask(() => renderRowStatus(row));
+  return div;
+}
+function versionSelectWrap(versionSelect) {
+  // Version sits on its own line in the grid: label + select.
+  const wrap = document.createElement("div");
+  wrap.className = "wide";
+  const label = document.createElement("span");
+  label.className = "hint";
+  label.style.alignSelf = "center";
+  label.textContent = "Version";
+  wrap.append(label, versionSelect);
+  return wrap;
+}
+const ICONS = {
+  eye: '<path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z"/><circle cx="8" cy="8" r="2.2"/>',
+  eyeClosed: '<path d="M1.5 6.5C3 9 5.3 10.5 8 10.5s5-1.5 6.5-4"/><path d="M3.6 9l-1.4 1.8M6.2 10.3l-.6 2.1M9.8 10.3l.6 2.1M12.4 9l1.4 1.8"/>',
+  mirror: '<path d="M8 1v14M6 4 2 8l4 4M10 4l4 4-4 4"/>',
+  copy: '<rect x="5" y="5" width="9" height="9" rx="1.5"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/>',
+  remove: '<path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/>',
+};
+function icon(name) {
+  const span = document.createElement("span");
+  span.innerHTML = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+  return span.firstChild;
+}
+function toggle(text, title, checked, onChange) {
+  const label = document.createElement("label");
+  label.title = title;
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.checked = checked;
+  input.addEventListener("change", () => onChange(input.checked));
+  label.append(input, icon(text));
+  label.setAttribute("aria-label", title);
+  return label;
+}
+function visibilityButton(row, div) {
+  // Not highlighted like the toggles: an open eye while the row is shown, a closed one while it is hidden.
+  const b = document.createElement("button");
+  function update() {
+    const title = row.visible ? "Hide" : "Show";
+    b.replaceChildren(icon(row.visible ? "eye" : "eyeClosed"));
+    b.title = title;
+    b.setAttribute("aria-label", title);
+    b.setAttribute("aria-pressed", String(!row.visible));
+  }
+  b.addEventListener("click", () => {
+    row.visible = !row.visible;
+    div.classList.toggle("hidden", !row.visible);
+    update();
+    updateFrameRange();
+    redraw();
+    saveState();
+  });
+  update();
+  return b;
+}
+function button(text, title, onClick) {
+  const b = document.createElement("button");
+  b.append(icon(text));
+  b.title = title;
+  b.setAttribute("aria-label", title);
+  b.addEventListener("click", onClick);
+  return b;
+}
+function renderRowStatus(row) {
+  const div = els.rows.querySelector(`.row[data-id="${row.id}"] .status`);
+  if (!div) return;
+  div.textContent = row.status;
+  div.classList.toggle("error", row.error);
+  div.style.display = row.status ? "" : "none";
 }
 
-async function selectSuggestion(item){
-  if(!item)return;
-
-  try{
-    clearError();
-    await loadMove(item);
-
-    search.value="";
-    suggestions.hidden=true;
-    suggestions.innerHTML="";
-    state.suggestionIndex=-1;
-  }catch(e){
-    setError(e.message);
+// ---------- State in URL + localStorage ----------
+function serialize() {
+  return rows.map((r) => [r.game, r.version, r.character, r.move, r.cancel, r.color.replace("#", ""), r.mirror ? 1 : 0, r.visible ? 1 : 0]
+    .map((v) => encodeURIComponent(String(v))).join("~")).concat(rows.length ? [`k=${cancelFrame}`] : []).join("|");
+}
+function deserialize(text) {
+  const parts = text.split("|").filter(Boolean);
+  const k = parts.find((part) => /^k=\d+$/.test(part));
+  const rows = parts.filter((part) => !part.startsWith("k=")).map((part) => {
+    const [game, version, character, move, cancel, color, mirror, visible] = part.split("~").map(decodeURIComponent);
+    return {
+      game, version, character, move: MOVES.includes(move) ? move : "ssl", cancel: CANCELS.includes(cancel) ? cancel : "none",
+      color: /^[0-9a-f]{6}$/i.test(color ?? "") ? `#${color}` : undefined, mirror: mirror === "1", visible: visible !== "0",
+    };
+  }).filter((r) => games.has(r.game));
+  return { rows, cancelFrame: k ? Number(k.slice(2)) : DEFAULT_CANCEL_FRAME };
+}
+function saveState() {
+  const text = serialize();
+  history.replaceState(null, "", text ? `#${text}` : location.pathname + location.search);
+  try { localStorage.setItem(STORAGE_KEY, text); } catch {}
+}
+function loadState() {
+  let text = location.hash.slice(1);
+  if (!text) {
+    try { text = localStorage.getItem(STORAGE_KEY) ?? ""; } catch { text = ""; }
   }
+  try { return deserialize(text); } catch { return { rows: [], cancelFrame: DEFAULT_CANCEL_FRAME }; }
 }
 
-function doSearch(){
-  const q=search.value.trim();
-
-  if(!q){
-    suggestions.hidden=true;
-    suggestions.innerHTML="";
-    state.suggestionIndex=-1;
-    return;
+// ---------- Fuzzy quick add ----------
+let suggestionItems = [];
+let activeSuggestion = 0;
+function searchItems() {
+  const items = [];
+  for (const e of catalog) {
+    for (const cancel of ["none", ...e.cancels]) {
+      const label = `${GAME_LABELS[e.game] ?? e.game} ${e.game_version} · ${e.character_name} · ${MOVE_LABELS[e.move]}${cancel === "none" ? "" : ` · ${CANCEL_LABELS[cancel]}`}`;
+      const haystack = `${e.game} ${GAME_LABELS[e.game] ?? ""} ${e.game_version} ${e.character_name} ${e.move} ${cancel === "none" ? "" : `${cancel} cancel`}`.toLowerCase();
+      items.push({ label, haystack, fields: { game: e.game, version: e.game_version, character: e.character_name, move: e.move, cancel } });
+    }
   }
-
-  const results=getSearchResults();
-
-  // Start at the first result when a new search is typed.
-  state.suggestionIndex=-1;
-
-  renderSuggestions(results);
+  return items;
 }
-
-function resize(){
-  if(!state.renderer)return;
-  const w=$("viewport").clientWidth,h=$("viewport").clientHeight;
-  state.camera.aspect=w/h;state.camera.updateProjectionMatrix();state.renderer.setSize(w,h);
-}
-function resetCamera(){
-  state.camera.position.set(500,400,700);state.controls.target.set(0,80,0);state.controls.update();
-}
-function animate(){
-  requestAnimationFrame(animate);state.controls?.update();state.renderer?.render(state.scene,state.camera);
-}
-
-search.addEventListener("input",doSearch);
-search.addEventListener("keydown",async e=>{
-  if(suggestions.hidden)return;
-
-  const results=getSearchResults();
-  if(!results.length)return;
-
-  if(e.key==="ArrowDown"){
-    e.preventDefault();
-
-    state.suggestionIndex=
-      (state.suggestionIndex+1)%results.length;
-
-    renderSuggestions(results);
+let allSearchItems = [];
+function score(haystack, token) {
+  const index = haystack.indexOf(token);
+  if (index >= 0) return (index === 0 || haystack[index - 1] === " " ? 3 : 2) + token.length / 10;
+  let position = 0;
+  for (const ch of token) {
+    position = haystack.indexOf(ch, position);
+    if (position < 0) return -1;
+    position++;
   }
-
-  else if(e.key==="ArrowUp"){
-    e.preventDefault();
-
-    state.suggestionIndex=
-      state.suggestionIndex<=0
-        ? results.length-1
-        : state.suggestionIndex-1;
-
-    renderSuggestions(results);
-  }
-
-  else if(e.key==="Enter"){
-    e.preventDefault();
-
-    // If nothing is highlighted, select the first result.
-    const index=
-      state.suggestionIndex>=0
-        ? state.suggestionIndex
-        : 0;
-
-    await selectSuggestion(results[index].item);
-  }
-
-  else if(e.key==="Escape"){
-    e.preventDefault();
-
-    suggestions.hidden=true;
-    state.suggestionIndex=-1;
+  return 0.5;
+}
+function updateSuggestions() {
+  const tokens = els.search.value.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!tokens.length) { hideSuggestions(); return; }
+  suggestionItems = allSearchItems.map((item) => {
+    let total = 0;
+    for (const t of tokens) {
+      const s = score(item.haystack, t);
+      if (s < 0) return null;
+      total += s;
+    }
+    // Plain moves before cancels when the query doesn't ask for a cancel.
+    if (item.fields.cancel !== "none" && !tokens.some((t) => "cancel".startsWith(t) || t === "b" || t === "db")) total -= 0.5;
+    return { item, total };
+  }).filter(Boolean).sort((a, b) => b.total - a.total).slice(0, 14).map((x) => x.item);
+  activeSuggestion = 0;
+  els.suggestions.replaceChildren(...suggestionItems.map((item, i) => {
+    const div = document.createElement("div");
+    div.className = "suggestion" + (i === activeSuggestion ? " active" : "");
+    div.setAttribute("role", "option");
+    const [head, ...rest] = item.label.split(" · ");
+    const strong = document.createElement("strong");
+    strong.textContent = rest.join(" · ");
+    div.append(strong, ` — ${head}`);
+    div.addEventListener("mousedown", (event) => { event.preventDefault(); pickSuggestion(i); });
+    return div;
+  }));
+  els.suggestions.style.display = suggestionItems.length ? "block" : "none";
+}
+function hideSuggestions() { els.suggestions.style.display = "none"; suggestionItems = []; }
+function pickSuggestion(i) {
+  const item = suggestionItems[i];
+  if (!item) return;
+  addRow(item.fields);
+  els.search.value = "";
+  hideSuggestions();
+}
+els.search.addEventListener("input", updateSuggestions);
+els.search.addEventListener("blur", () => setTimeout(hideSuggestions, 100));
+els.search.addEventListener("keydown", (event) => {
+  if (!suggestionItems.length) return;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    activeSuggestion = (activeSuggestion + (event.key === "ArrowDown" ? 1 : -1) + suggestionItems.length) % suggestionItems.length;
+    [...els.suggestions.children].forEach((c, i) => c.classList.toggle("active", i === activeSuggestion));
+    els.suggestions.children[activeSuggestion]?.scrollIntoView({ block: "nearest" });
+  } else if (event.key === "Enter") {
+    event.preventDefault();
+    pickSuggestion(activeSuggestion);
+  } else if (event.key === "Escape") {
+    hideSuggestions();
   }
 });
-document.addEventListener("click",e=>{if(!e.target.closest("#searchWrap"))suggestions.hidden=true});
-frameSlider.addEventListener("input",()=>{state.frame=+frameSlider.value;frameNum.textContent=state.frame;status.textContent=`${state.selected.length} move${state.selected.length===1?"":"s"} · frame ${state.frame}`;updateScene();updateLegend();});
-$("showHurt").onchange=e=>{state.showHurt=e.target.checked;updateScene()};
-$("showSkeleton").onchange=e=>{state.showSkeleton=e.target.checked;updateScene()};
-$("showRotation").onchange=e=>{state.showRotation=e.target.checked;updateScene()};
-window.addEventListener("resize",resize);
-window.addEventListener("keydown",e=>{if(e.key.toLowerCase()==="r")resetCamera()});
 
-(async function init(){
-  try{
-    state.catalog=await loadCatalog();
-    createScene();
-    status.textContent=`Catalog loaded · ${state.catalog.length} comparisons`;
-  }catch(e){setError(e.message+"\\nMake sure index.html is served from a web server so catalog.json and data/*.json can be fetched.");}
-})();
+// ---------- 3D scene ----------
+const renderer = new THREE.WebGLRenderer({ canvas: els.canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setClearColor(0x11151b);
+const scene = new THREE.Scene();
+// Unreal Engine is left-handed with Z up. Flipping Y turns three.js' right-handed space into it,
+// so +X is forward and +Y is to the right when looking down, like in the game.
+const scene3d = new THREE.Group();
+scene3d.scale.y = -1;
+scene.add(scene3d);
+// Two cameras: the orbiting 3D one and an orthographic one for the Top, Front and Side views.
+// Positions are in three.js space, where the game's Y is flipped (see scene3d).
+const perspectiveCamera = new THREE.PerspectiveCamera(45, 1, 1, 20000);
+perspectiveCamera.up.set(0, 0, 1);
+const perspectiveControls = new OrbitControls(perspectiveCamera, els.canvas);
+perspectiveControls.enableDamping = true;
+const orthoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 20000);
+const orthoControls = new OrbitControls(orthoCamera, els.canvas);
+orthoControls.enableDamping = true;
+orthoControls.enableRotate = false;
+orthoControls.screenSpacePanning = true;
+orthoControls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+orthoControls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
+const VIEWS = {
+  // up: the screen's up direction. height: game units shown from the bottom to the top of the view.
+  perspective: { title: "3D view (drag to orbit)" },
+  // Top looks down with the opponent at the bottom, so left and right match the Front view.
+  top: { title: "Top view: from above, the player at the top, the opponent at the bottom", position: [-120, 0, 3000], target: [-120, 0, 0], up: [-1, 0, 0], height: 460 },
+  front: { title: "Front view: from the opponent, looking at the player", position: [3000, 0, 100], target: [-120, 0, 100], up: [0, 0, 1], height: 300 },
+  side: { title: "Side view: from the player's right, the opponent on the right", position: [-110, -3000, 100], target: [-110, 0, 100], up: [0, 0, 1], height: 300 },
+};
+let view = "perspective";
+let onViewChange = () => {}; // set by the measuring code
+let camera = perspectiveCamera;
+let controls = perspectiveControls;
+function updateOrthoFrustum() {
+  const rect = els.canvas.parentElement.getBoundingClientRect();
+  const aspect = rect.width / Math.max(rect.height, 1);
+  const half = (VIEWS[view].height ?? 300) / 2;
+  orthoCamera.top = half;
+  orthoCamera.bottom = -half;
+  orthoCamera.left = -half * aspect;
+  orthoCamera.right = half * aspect;
+  orthoCamera.updateProjectionMatrix();
+}
+function resetPerspectiveCamera() {
+  // Orbits around where the opponent (P2) stood. Starts behind the opponent, looking at the front of the player
+  // from slightly above, like the Front and Top views.
+  // Further away in narrow views (phones), so the end of a sidewalk on either side still fits.
+  const distance = 500 * Math.max(1, 1.25 / perspectiveCamera.aspect);
+  const elevation = 20 * Math.PI / 180;
+  perspectiveCamera.position.set(distance * Math.cos(elevation), 0, 80 + distance * Math.sin(elevation));
+  perspectiveControls.target.set(0, 0, 80);
+  perspectiveControls.update();
+  needsRender = true;
+}
+function resetCamera() {
+  if (view === "perspective") {
+    resetPerspectiveCamera();
+  } else {
+    const v = VIEWS[view];
+    orthoCamera.up.set(...v.up);
+    orthoCamera.position.set(...v.position);
+    orthoCamera.zoom = 1;
+    orthoControls.target.set(...v.target);
+    orthoCamera.lookAt(orthoControls.target);
+    updateOrthoFrustum();
+    orthoControls.update();
+  }
+  needsRender = true;
+}
+function setView(name) {
+  if (!VIEWS[name]) return;
+  view = name;
+  const ortho = name !== "perspective";
+  camera = ortho ? orthoCamera : perspectiveCamera;
+  controls = ortho ? orthoControls : perspectiveControls;
+  perspectiveControls.enabled = !ortho;
+  // Top view looks down onto the dividing plane: only its floor line (the X axis) is shown, under the floor markers.
+  wallGrid.visible = name !== "top";
+  orthoControls.enabled = ortho;
+  // The 3D camera keeps where it was; the orthographic views start from their default framing.
+  if (ortho) resetCamera();
+  for (const b of document.querySelectorAll("#views button")) b.classList.toggle("active", b.dataset.view === name);
+  // A measurement belongs to the view it was made in: in Top, Front and Side it is measured as seen.
+  onViewChange();
+  try { localStorage.setItem("ss-compare-view", name); } catch {}
+  needsRender = true;
+}
+let needsRender = true;
+resetCamera();
+scene.add(new THREE.AmbientLight(0xffffff, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+sun.position.set(300, -400, 800);
+scene.add(sun);
+
+// Grids: the floor (Z=0) and the plane that divides the player's left from their right (Y=0). Both are drawn with
+// their minor lines only; the axis lines through the origin are drawn after them, so they stay on top even where a grid
+// is seen edge-on and all its lines fall onto the same pixels. None of them writes depth, so lines and markers just
+// above the floor (FLOOR_EPSILON) always show on top instead of flickering into grid lines.
+const FLOOR_MINOR = 0x252e3a, DIVIDER_MINOR = 0x2f3d52, FLOOR_AXIS = 0x4d5e75, DIVIDER_AXIS = 0x8ba6cc;
+const floorGrid = new THREE.GridHelper(1000, 40, FLOOR_MINOR, FLOOR_MINOR);
+floorGrid.rotation.x = Math.PI / 2; // GridHelper lies in XZ; turn it into the Z=0 floor.
+const wallGrid = new THREE.GridHelper(1000, 40, DIVIDER_MINOR, DIVIDER_MINOR); // XZ = the Y=0 plane.
+wallGrid.material.transparent = true;
+wallGrid.material.opacity = 0.75;
+function axisLine(from, to, color) {
+  const line = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...from), new THREE.Vector3(...to)]),
+    new THREE.LineBasicMaterial({ color }),
+  );
+  return line;
+}
+const axisLines = [
+  axisLine([-500, 0, 0], [500, 0, 0], DIVIDER_AXIS), // X: the dividing plane's floor line, between the players
+  axisLine([0, -500, 0], [0, 500, 0], FLOOR_AXIS), // Y: across the floor through the opponent
+  axisLine([0, 0, -500], [0, 0, 500], DIVIDER_AXIS), // Z: up the dividing plane through the opponent
+];
+for (const [i, object] of [floorGrid, wallGrid, ...axisLines].entries()) {
+  object.renderOrder = i < 2 ? -2 : -1;
+  object.material.depthWrite = false;
+  scene3d.add(object);
+}
+const FLOOR_EPSILON = 0.1;
+// The opponent's root (P2) is the origin.
+const opponentRing = new THREE.Mesh(new THREE.RingGeometry(26, 30, 48), new THREE.MeshBasicMaterial({ color: 0x9ba7b5, side: THREE.DoubleSide, transparent: true, opacity: 0.6 }));
+opponentRing.position.z = FLOOR_EPSILON;
+scene3d.add(opponentRing);
+
+const unitCylinder = new THREE.CylinderGeometry(1, 1, 1, 28, 1, false).rotateX(Math.PI / 2); // Axis along Z.
+const unitSphere = new THREE.SphereGeometry(1, 16, 12);
+const Z = new THREE.Vector3(0, 0, 1);
+
+function makeVisual(row) {
+  const color = new THREE.Color(row.color);
+  const group = new THREE.Group();
+  const cylinderMaterial = new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.12, depthWrite: false });
+  const cylinders = CYLINDER_POINTS.map(() => {
+    const mesh = new THREE.Mesh(unitCylinder, cylinderMaterial);
+    mesh.renderOrder = 2;
+    group.add(mesh);
+    return mesh;
+  });
+  const skeletonMaterial = new THREE.MeshLambertMaterial({ color });
+  const bones = BONES.map(() => { const m = new THREE.Mesh(unitCylinder, skeletonMaterial); group.add(m); return m; });
+  const joints = POINTS.map(() => { const m = new THREE.Mesh(unitSphere, skeletonMaterial); m.scale.setScalar(JOINT_RADIUS); group.add(m); return m; });
+  const errorMaterial = new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.16, depthWrite: false });
+  const errorBones = BONES.map(() => { const m = new THREE.Mesh(unitCylinder, errorMaterial); m.renderOrder = 1; group.add(m); return m; });
+  const errorJoints = POINTS.map(() => { const m = new THREE.Mesh(unitSphere, errorMaterial); m.renderOrder = 1; group.add(m); return m; });
+  const rotationGeometry = new THREE.BufferGeometry();
+  rotationGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6), 3));
+  const rotation = new THREE.Line(rotationGeometry, new THREE.LineBasicMaterial({ color }));
+  group.add(rotation);
+  const rootMarker = new THREE.Mesh(new THREE.RingGeometry(5, 8, 24), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+  group.add(rootMarker);
+  scene3d.add(group);
+  return { group, cylinders, cylinderMaterial, bones, joints, errorMaterial, errorBones, errorJoints, rotation, rootMarker, materials: [cylinderMaterial, skeletonMaterial, errorMaterial, rotation.material, rootMarker.material] };
+}
+function applyColor(row) {
+  if (!row.visual) return;
+  for (const m of row.visual.materials) m.color.set(row.color);
+}
+
+// ---------- Pose statistics ----------
+// Points without a hurt cylinder are fixed offsets of one (build.py checks this for every frame).
+const DERIVED_POINTS = { neck: ["head", -12], lower_torso: ["upper_torso", -6] };
+function rowLength(row) {
+  if (row.cancel === "none" || !row.data.cancels[row.cancel]?.has(cancelFrame)) return row.data.length;
+  return cancelFrame + row.data.cancel_window + 1;
+}
+function rowFrame(row, t) {
+  // The frame this row shows at slider frame t: the move up to the cancel frame k, then the cancel's window,
+  // then the window's last frame.
+  const data = row.data;
+  if (row.cancel === "none") {
+    const index = Math.min(t, data.length - 1);
+    return { frame: data.frames[index], index, cancel: null };
+  }
+  const k = cancelFrame;
+  const window = data.cancels[row.cancel]?.get(k);
+  if (!window) {
+    const index = Math.min(t, data.length - 1);
+    return { frame: data.frames[index], index, cancel: { available: false, k } };
+  }
+  // Not cancelled = the first window frame has the same animation as the uncancelled move's next frame.
+  const next = data.frames[k + 1];
+  const first = window[0].anim;
+  const cancelled = !next ? "yes" : first === "?" || next.anim === "?" ? "?" : first !== next.anim ? "yes" : "no";
+  if (t <= k) return { frame: data.frames[t], index: t, cancel: { available: true, k, after: 0, cancelled } };
+  const after = Math.min(t - k, window.length);
+  return { frame: window[after - 1], index: k + after, cancel: { available: true, k, after, cancelled } };
+}
+function stats(frame) {
+  const points = {};
+  for (const name of CYLINDER_POINTS) {
+    const p = frame.pts[name];
+    if (p) points[name] = { mean: [p[0], p[1], p[2]], sigma: p[3] };
+  }
+  for (const [name, [from, dz]] of Object.entries(DERIVED_POINTS)) {
+    const p = points[from];
+    if (p) points[name] = { mean: [p.mean[0], p.mean[1], p.mean[2] + dz], sigma: p.sigma };
+  }
+  const cylinders = {};
+  for (const name of CYLINDER_POINTS) {
+    if (points[name] && frame.sz[name]) {
+      const [x, y, z] = points[name].mean;
+      cylinders[name] = { center: [x, y, z + frame.oz[name]], radius: frame.sz[name][0], halfHeight: frame.sz[name][1] };
+    }
+  }
+  // The root is the lower torso point.
+  const root = points.lower_torso?.mean ?? [0, 0, 0];
+  return { points, cylinders, root, rot: frame.rot, anim: frame.anim, frame: frame.frame, input: frame.input || "–" };
+}
+
+// ---------- Drawing ----------
+const display = () => ({
+  cylinders: els.showCylinders.checked, skeleton: els.showSkeleton.checked, error: els.showError.checked, rotation: els.showRotation.checked,
+});
+const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpDir = new THREE.Vector3();
+function placeTube(mesh, a, b, radius) {
+  tmpA.fromArray(a); tmpB.fromArray(b);
+  tmpDir.subVectors(tmpB, tmpA);
+  const length = tmpDir.length();
+  if (length < 1e-6 || radius < 0.05) { mesh.visible = false; return; }
+  mesh.visible = true;
+  mesh.position.addVectors(tmpA, tmpB).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(Z, tmpDir.divideScalar(length));
+  mesh.scale.set(radius, radius, length);
+}
+function drawRow(row, k, show) {
+  if (!row.visual) row.visual = makeVisual(row);
+  const v = row.visual;
+  const active = row.visible && row.data;
+  v.group.visible = !!active;
+  if (!active) return null;
+  v.group.scale.y = row.mirror ? -1 : 1;
+  const { frame, index, cancel } = rowFrame(row, k);
+  const s = stats(frame);
+
+  CYLINDER_POINTS.forEach((name, i) => {
+    const mesh = v.cylinders[i];
+    const c = s.cylinders[name];
+    mesh.visible = show.cylinders && !!c;
+    if (!c) return;
+    mesh.position.fromArray(c.center);
+    mesh.scale.set(c.radius, c.radius, c.halfHeight * 2);
+  });
+
+  BONES.forEach(([a, b], i) => {
+    const pointA = s.points[a], pointB = s.points[b];
+    if (show.skeleton && pointA && pointB) placeTube(v.bones[i], pointA.mean, pointB.mean, BONE_RADIUS);
+    else v.bones[i].visible = false;
+    if (show.error && pointA && pointB) placeTube(v.errorBones[i], pointA.mean, pointB.mean, 1.5 * (pointA.sigma + pointB.sigma)); // 3σ = 3 · mean of both ends.
+    else v.errorBones[i].visible = false;
+  });
+  POINTS.forEach((name, i) => {
+    const point = s.points[name];
+    v.joints[i].visible = show.skeleton && !!point;
+    if (point) v.joints[i].position.fromArray(point.mean);
+    const mesh = v.errorJoints[i];
+    mesh.visible = show.error && !!point && point.sigma * 3 >= 0.05;
+    if (mesh.visible) { mesh.position.fromArray(point.mean); mesh.scale.setScalar(point.sigma * 3); }
+  });
+
+  const rotationPositions = v.rotation.geometry.attributes.position;
+  rotationPositions.setXYZ(0, s.root[0], s.root[1], FLOOR_EPSILON);
+  rotationPositions.setXYZ(1, s.root[0] + Math.cos(s.rot) * ROTATION_LENGTH, s.root[1] + Math.sin(s.rot) * ROTATION_LENGTH, FLOOR_EPSILON);
+  rotationPositions.needsUpdate = true;
+  v.rotation.geometry.computeBoundingSphere();
+  v.rotation.visible = show.rotation;
+  v.rootMarker.visible = show.rotation;
+  v.rootMarker.position.set(s.root[0], s.root[1], FLOOR_EPSILON);
+
+  // Angle between [-1, 0, 0] and the vector from the origin (P2) to the mean root, in the floor plane.
+  const distance = Math.hypot(s.root[0], s.root[1]);
+  const angle = distance > 1e-6 ? Math.acos(Math.max(-1, Math.min(1, -s.root[0] / distance))) * 180 / Math.PI : 0;
+  // Sideways: distance of the mean root from the vertical plane through both players' starting roots (the X axis).
+  // The game's -Y is the player's left. A mirrored row is measured as it is drawn.
+  const sideways = s.root[1] * (row.mirror ? -1 : 1);
+  return { row, index, s, cancel, angle, distance, sideways };
+}
+
+function redraw() {
+  const k = Number(els.frame.value);
+  const show = display();
+  const results = rows.map((row) => drawRow(row, k, show)).filter(Boolean);
+  renderLegend(results, k);
+  const anyRows = rows.length > 0;
+  els.message.textContent = !catalog.length ? els.message.textContent : anyRows ? (results.length ? "" : "Nothing to show.") : "Add a row or type in the search box to compare moves.";
+  els.message.style.display = els.message.textContent ? "flex" : "none";
+  needsRender = true;
+}
+
+function renderLegend(results, k) {
+  if (!results.length) { els.legend.replaceChildren(); return; }
+  const table = document.createElement("table");
+  const head = table.insertRow();
+  // Animation details are left out on narrow screens, so the rest fits next to the 3D view.
+  const narrowHidden = new Set([2, 3]);
+  for (const [i, h] of ["", "Frame", "Animation", "Anim frame", "Input", "Angle", "Sideways", "Distance", "Cancel"].entries()) {
+    const th = document.createElement("th");
+    th.textContent = h;
+    if (narrowHidden.has(i)) th.className = "wide-only";
+    head.append(th);
+  }
+  for (const r of results) {
+    const tr = table.insertRow();
+    const name = tr.insertCell();
+    const sw = document.createElement("span");
+    sw.className = "sw";
+    sw.style.background = r.row.color;
+    const cancelName = r.cancel ? ` · ${r.row.cancel} on ${r.cancel.k}` : "";
+    name.append(sw, `${GAME_LABELS[r.row.game] ?? r.row.game} ${r.row.character} ${MOVE_LABELS[r.row.move]}${cancelName}${r.row.mirror ? " (mirrored)" : ""}`);
+    tr.insertCell().textContent = r.index === k ? `${r.index}` : `${r.index} (last)`;
+    const anim = tr.insertCell();
+    anim.textContent = r.s.anim;
+    anim.className = "wide-only";
+    const animFrame = tr.insertCell();
+    animFrame.textContent = r.s.frame;
+    animFrame.className = "wide-only";
+    tr.insertCell().textContent = r.s.input;
+    tr.insertCell().textContent = `${r.angle.toFixed(1)}°`;
+    const side = Math.abs(r.sideways) < 0.05 ? "" : r.sideways < 0 ? " L" : " R";
+    // Unreal Engine units are centimetres.
+    tr.insertCell().textContent = `${Math.abs(r.sideways).toFixed(1)} cm${side}`;
+    tr.insertCell().textContent = `${r.distance.toFixed(1)} cm`;
+    const cancel = tr.insertCell();
+    if (!r.cancel) cancel.textContent = "–";
+    else if (!r.cancel.available) { cancel.textContent = "no data"; cancel.className = "flag"; }
+    else {
+      // How far into the cancel the shown frame is.
+      const when = r.cancel.after === 0 ? "not yet" : `+${r.cancel.after}`;
+      cancel.textContent = r.cancel.cancelled === "no" ? `${when}, not cancelled` : r.cancel.cancelled === "?" ? `${when}, ? (samples differ)` : when;
+      if (r.cancel.cancelled !== "yes") cancel.className = "flag";
+    }
+  }
+  els.legend.replaceChildren(table);
+}
+
+function updateCancelFrameRange() {
+  // Enabled while a shown row has a cancel. Its range covers the cancel frames of those rows.
+  const cancelRows = rows.filter((r) => r.visible && r.cancel !== "none");
+  const frames = cancelRows.flatMap((r) => rowEntry(r)?.cancel_frames ?? []);
+  const enabled = frames.length > 0;
+  els.cancelFrame.disabled = !enabled;
+  els.cancelFrameName.classList.toggle("disabled", !enabled);
+  els.cancelFrameLabel.classList.toggle("disabled", !enabled);
+  if (enabled) {
+    els.cancelFrame.min = String(Math.min(...frames));
+    els.cancelFrame.max = String(Math.max(...frames));
+    // A cancel frame out of range (from a link, or after removing a longer move) moves to the nearest one.
+    cancelFrame = Math.max(Math.min(...frames), Math.min(Math.max(...frames), cancelFrame));
+  }
+  els.cancelFrame.value = String(cancelFrame);
+  els.cancelFrameLabel.textContent = enabled ? `${cancelFrame}` : "–";
+}
+function setCancelFrame(k) {
+  cancelFrame = Math.max(Number(els.cancelFrame.min), Math.min(Number(els.cancelFrame.max), k));
+  updateFrameRange();
+  redraw();
+  saveState();
+}
+els.cancelFrame.addEventListener("input", () => setCancelFrame(Number(els.cancelFrame.value)));
+function updateFrameRange() {
+  updateCancelFrameRange();
+  const lengths = rows.filter((r) => r.visible && r.data).map(rowLength);
+  const max = lengths.length ? Math.max(...lengths) - 1 : 0;
+  els.frame.max = String(max);
+  if (Number(els.frame.value) > max) els.frame.value = String(max);
+  els.frameLabel.textContent = `${els.frame.value} / ${max}`;
+}
+function setFrame(k) {
+  const max = Number(els.frame.max);
+  els.frame.value = String(Math.max(0, Math.min(max, k)));
+  els.frameLabel.textContent = `${els.frame.value} / ${max}`;
+  redraw();
+}
+els.frame.addEventListener("input", () => setFrame(Number(els.frame.value)));
+els.prev.addEventListener("click", () => setFrame(Number(els.frame.value) - 1));
+els.next.addEventListener("click", () => setFrame(Number(els.frame.value) + 1));
+for (const id of ["showCylinders", "showSkeleton", "showError", "showRotation"]) {
+  els[id].addEventListener("change", () => { redraw(); try { localStorage.setItem(`ss-compare-${id}`, els[id].checked ? "1" : "0"); } catch {} });
+  try { const v = localStorage.getItem(`ss-compare-${id}`); if (v !== null) els[id].checked = v === "1"; } catch {}
+}
+
+let playing = false, lastStep = 0;
+function setPlaying(value) {
+  playing = value;
+  els.play.textContent = playing ? "❚❚ Pause" : "▶ Play";
+  if (playing && Number(els.frame.value) >= Number(els.frame.max)) setFrame(0);
+}
+els.play.addEventListener("click", () => setPlaying(!playing));
+window.addEventListener("keydown", (event) => {
+  const tag = event.target.tagName;
+  if (tag === "INPUT" && event.target.type !== "range" && event.target.type !== "checkbox") return;
+  if (tag === "SELECT") return;
+  // A focused cancel slider moves itself with the arrow keys.
+  if (event.target === els.cancelFrame && event.key.startsWith("Arrow")) return;
+  if (event.key === "]" && !els.cancelFrame.disabled) setCancelFrame(cancelFrame + 1);
+  else if (event.key === "[" && !els.cancelFrame.disabled) setCancelFrame(cancelFrame - 1);
+  else if (event.key === "ArrowRight") { event.preventDefault(); setFrame(Number(els.frame.value) + 1); }
+  else if (event.key === "ArrowLeft") { event.preventDefault(); setFrame(Number(els.frame.value) - 1); }
+  else if (event.key === " ") { event.preventDefault(); setPlaying(!playing); }
+  else if (event.key === "r" || event.key === "R") resetCamera();
+  else if (event.key === "m" || event.key === "M") setMeasuring(!measuring);
+  else if (event.key === "Escape") { if (measurePoints.length) clearMeasurement(); else if (measuring) setMeasuring(false); }
+  else if (["1", "2", "3", "4"].includes(event.key)) setView(Object.keys(VIEWS)[Number(event.key) - 1]);
+});
+for (const [i, b] of [...document.querySelectorAll("#views button")].entries()) {
+  b.title = `${VIEWS[b.dataset.view].title} (${i + 1})`;
+  b.addEventListener("click", () => setView(b.dataset.view));
+}
+try { setView(localStorage.getItem("ss-compare-view") ?? "perspective"); } catch { setView("perspective"); }
+els.add.addEventListener("click", () => {
+  const last = rows[rows.length - 1];
+  addRow(last ? { ...last, color: undefined } : defaultRow());
+});
+
+perspectiveControls.addEventListener("change", () => { needsRender = true; });
+orthoControls.addEventListener("change", () => { needsRender = true; });
+function resize() {
+  const rect = els.canvas.parentElement.getBoundingClientRect();
+  renderer.setSize(rect.width, rect.height, false);
+  perspectiveCamera.aspect = rect.width / Math.max(rect.height, 1);
+  perspectiveCamera.updateProjectionMatrix();
+  updateOrthoFrustum();
+  needsRender = true;
+}
+new ResizeObserver(resize).observe(els.canvas.parentElement);
+// ---------- Measuring ----------
+// Points are in three.js world space. Distances do not change with the Y flip, so they are the game's distances.
+const SNAP_PIXELS = 12;
+let measuring = false;
+let measurePoints = []; // 0, 1 or 2 fixed points
+let measureHover = null; // the point under the cursor while the second point is not placed yet
+const measureMaterial = new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true });
+const measureLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), measureMaterial);
+measureLine.renderOrder = 10;
+measureLine.frustumCulled = false;
+measureLine.visible = false;
+const measureEnds = new THREE.Points(
+  new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+  new THREE.PointsMaterial({ color: 0xffffff, size: 8, sizeAttenuation: false, depthTest: false, transparent: true }),
+);
+measureEnds.renderOrder = 10;
+measureEnds.frustumCulled = false;
+measureEnds.visible = false;
+scene.add(measureLine, measureEnds);
+const raycaster = new THREE.Raycaster();
+function canvasPixel(event) {
+  const rect = els.canvas.getBoundingClientRect();
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top, width: rect.width, height: rect.height };
+}
+function toScreen(point, size) {
+  const p = point.clone().project(camera);
+  return { x: (p.x + 1) / 2 * size.width, y: (1 - p.y) / 2 * size.height, inFront: p.z < 1 };
+}
+function snapPoints() {
+  // Joints and roots of the shown rows, and the opponent's position.
+  const points = [scene3d.localToWorld(new THREE.Vector3(0, 0, 0))];
+  for (const row of rows) {
+    const v = row.visual;
+    if (!row.visible || !v) continue;
+    for (const joint of v.joints) if (joint.visible) points.push(joint.getWorldPosition(new THREE.Vector3()));
+    if (v.rootMarker.visible) points.push(v.rootMarker.getWorldPosition(new THREE.Vector3()));
+  }
+  return points;
+}
+function viewPlane() {
+  // 3D: the floor. Top, Front and Side: the plane through the view's centre, facing the camera.
+  if (view === "perspective") return new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+  const normal = camera.getWorldDirection(new THREE.Vector3());
+  return new THREE.Plane().setFromNormalAndCoplanarPoint(normal, orthoControls.target);
+}
+function pickPoint(event) {
+  const pixel = canvasPixel(event);
+  let best = null, bestDistance = SNAP_PIXELS;
+  for (const point of snapPoints()) {
+    const screen = toScreen(point, pixel);
+    const d = Math.hypot(screen.x - pixel.x, screen.y - pixel.y);
+    if (screen.inFront && d < bestDistance) { best = point; bestDistance = d; }
+  }
+  const plane = viewPlane();
+  if (!best) {
+    raycaster.setFromCamera(new THREE.Vector2(pixel.x / pixel.width * 2 - 1, 1 - pixel.y / pixel.height * 2), camera);
+    best = raycaster.ray.intersectPlane(plane, new THREE.Vector3());
+  }
+  // In the flat views everything is measured as seen, so points are moved onto the view plane.
+  if (best && view !== "perspective") best = plane.projectPoint(best, new THREE.Vector3());
+  return best;
+}
+function measuredEnds() {
+  if (measurePoints.length === 2) return measurePoints;
+  if (measurePoints.length === 1 && measureHover) return [measurePoints[0], measureHover];
+  return null;
+}
+function updateMeasurement() {
+  const ends = measuredEnds();
+  measureLine.visible = measureEnds.visible = !!ends || measurePoints.length === 1;
+  els.measureClear.disabled = measurePoints.length === 0;
+  if (!ends) {
+    if (measurePoints.length === 1) measureEnds.geometry.setFromPoints([measurePoints[0], measurePoints[0]]);
+    measureLine.visible = false;
+    els.measureLabel.style.display = "none";
+    needsRender = true;
+    return;
+  }
+  measureLine.geometry.setFromPoints(ends);
+  measureEnds.geometry.setFromPoints(ends);
+  const d = ends[1].clone().sub(ends[0]);
+  // Game axes: X towards the opponent (forward), Y sideways, Z up.
+  const parts = { forward: Math.abs(d.x), sideways: Math.abs(d.y), height: Math.abs(d.z) };
+  const shown = { perspective: ["forward", "sideways", "height"], top: ["forward", "sideways"], front: ["sideways", "height"], side: ["forward", "height"] }[view];
+  els.measureLabel.innerHTML = `${d.length().toFixed(1)} cm<small>${shown.map((k) => `${k} ${parts[k].toFixed(1)}`).join(" · ")}</small>`;
+  els.measureLabel.style.display = "block";
+  needsRender = true;
+}
+function placeMeasureLabel() {
+  const ends = measuredEnds();
+  if (!ends || els.measureLabel.style.display === "none") return;
+  const rect = els.canvas.getBoundingClientRect();
+  const middle = toScreen(ends[0].clone().add(ends[1]).multiplyScalar(0.5), rect);
+  els.measureLabel.style.left = `${middle.x}px`;
+  els.measureLabel.style.top = `${middle.y}px`;
+  els.measureLabel.style.visibility = middle.inFront ? "visible" : "hidden";
+}
+function clearMeasurement() {
+  measurePoints = [];
+  measureHover = null;
+  updateMeasurement();
+}
+function setMeasuring(value) {
+  measuring = value;
+  els.measure.classList.toggle("active", measuring);
+  els.view.classList.toggle("measuring", measuring);
+  if (!measuring) { measureHover = null; if (measurePoints.length === 1) measurePoints = []; updateMeasurement(); }
+}
+onViewChange = clearMeasurement;
+els.measure.addEventListener("click", () => setMeasuring(!measuring));
+els.measureClear.addEventListener("click", clearMeasurement);
+// A click places a point; a drag still orbits or pans.
+let pointerStart = null;
+els.canvas.addEventListener("pointerdown", (event) => { pointerStart = event.button === 0 ? { x: event.clientX, y: event.clientY } : null; });
+els.canvas.addEventListener("pointerup", (event) => {
+  if (!measuring || !pointerStart || Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 4) return;
+  const point = pickPoint(event);
+  if (!point) return;
+  if (measurePoints.length !== 1) measurePoints = [point];
+  else { measurePoints = [measurePoints[0], point]; measureHover = null; }
+  updateMeasurement();
+});
+els.canvas.addEventListener("pointermove", (event) => {
+  if (!measuring || measurePoints.length !== 1 || event.buttons) return;
+  measureHover = pickPoint(event);
+  updateMeasurement();
+});
+
+function loop(time) {
+  requestAnimationFrame(loop);
+  if (playing && time - lastStep > 1000 / 60) {
+    lastStep = time;
+    const k = Number(els.frame.value);
+    if (k >= Number(els.frame.max)) setPlaying(false);
+    else setFrame(k + 1);
+  }
+  controls.update();
+  if (needsRender) { renderer.render(scene, camera); placeMeasureLabel(); needsRender = false; }
+}
+
+// ---------- Start ----------
+async function start() {
+  resize();
+  resetPerspectiveCamera(); // again, now that the view's size is known
+  requestAnimationFrame(loop);
+  try {
+    const response = await fetch("catalog.json");
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    catalog = await response.json();
+  } catch (error) {
+    els.message.textContent = `Failed to load the catalog: ${error.message}`;
+    return;
+  }
+  indexCatalog();
+  allSearchItems = searchItems();
+  if (!catalog.length) { els.message.textContent = "The catalog is empty."; return; }
+  const state = loadState();
+  cancelFrame = state.cancelFrame;
+  let saved = state.rows;
+  if (!saved.length) {
+    saved = defaultRows();
+  }
+  for (const fields of saved) rows.push(makeRow(fields));
+  renderRows();
+  saveState();
+  els.message.textContent = "";
+  redraw();
+  await Promise.all(rows.map(refreshRow));
+}
+window.addEventListener("hashchange", () => {
+  if (location.hash.slice(1) === serialize()) return;
+  for (const row of rows) if (row.visual) scene3d.remove(row.visual.group);
+  const state = loadState();
+  cancelFrame = state.cancelFrame;
+  rows = state.rows.map(makeRow);
+  renderRows();
+  redraw(); // also when no row is left, so nothing of the old rows stays drawn
+  rows.forEach(refreshRow);
+});
+start();
 </script>
 </body>
 </html>
